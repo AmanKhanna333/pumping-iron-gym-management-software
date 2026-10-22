@@ -4,16 +4,23 @@ import { strings, type Lang } from '../../lib/site';
 
 interface Props {
   lang: Lang;
+  showHead?: boolean;
 }
-const { lang } = Astro.props;
+const { lang, showHead = true } = Astro.props;
 const s = strings[lang].programmes;
 ---
 <section id="programmes" class="section programmes grid-bg" aria-labelledby="programmes-title">
   <div class="container">
-    <div class="section-head reveal">
-      <p class="eyebrow">{s.eyebrow}</p>
-      <h2 id="programmes-title" class="h2">{s.title}</h2>
-    </div>
+    {
+      showHead ? (
+        <div class="section-head reveal">
+          <p class="eyebrow">{s.eyebrow}</p>
+          <h2 id="programmes-title" class="h2">{s.title}</h2>
+        </div>
+      ) : (
+        <h2 id="programmes-title" class="visually-hidden">{s.title}</h2>
+      )
+    }
 
     <ul role="list" class="programmes__grid stagger">
       {
@@ -41,7 +48,6 @@ const s = strings[lang].programmes;
 <style>
   .programmes {
     background-color: #0d0d0d;
-    border-top: 1px solid var(--line);
   }
   .programmes__grid {
     display: grid;

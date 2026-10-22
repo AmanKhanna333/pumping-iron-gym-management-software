@@ -1,0 +1,15 @@
+---
+import PageShell from './PageShell.astro';
+import Faq from '../sections/Faq.astro';
+import CtaBand from '../CtaBand.astro';
+import type { Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<PageShell lang={lang} page="faq">
+  <Faq lang={lang} showHead={false} />
+  <CtaBand lang={lang} />
+</PageShell>

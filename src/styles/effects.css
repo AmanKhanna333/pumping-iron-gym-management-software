@@ -205,6 +205,42 @@ body::after {
   to { scale: 1 1; }
 }
 
+/* ---------- Smooth fade between pages (Chrome, Edge; others load normally) ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-old(root) {
+    animation: 0.18s ease both page-out;
+  }
+  ::view-transition-new(root) {
+    animation: 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both page-in;
+  }
+}
+@keyframes page-out {
+  to { opacity: 0; }
+}
+@keyframes page-in {
+  from { opacity: 0; translate: 0 10px; }
+}
+
+/* Keyboard shortcut caps, used in the header and quick menu. */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: var(--neu);
+  box-shadow: var(--raised-sm);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
 /* ---------- Respect "reduce motion" everywhere ---------- */
 
 @media (prefers-reduced-motion: reduce) {

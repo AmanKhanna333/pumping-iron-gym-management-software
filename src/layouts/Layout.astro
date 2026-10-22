@@ -17,20 +17,23 @@ import SeoHead from '../components/SeoHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import OfferBanner from '../components/OfferBanner.astro';
+import CommandMenu from '../components/CommandMenu.astro';
+import Dock from '../components/Dock.astro';
 import Icon from '../components/Icon.astro';
 import { gym } from '../data/gym';
-import { strings, waLink, clock, type Lang } from '../lib/site';
+import { strings, waLink, clock, alternatesFor, type Lang, type PageId } from '../lib/site';
 
 interface Props {
   lang: Lang;
   title: string;
   description: string;
-  /** Path of the matching page in each language, for the language switch and Google. */
-  alternates: { en: string; hi: string };
+  /** Which page this is: highlights it in the menus and links the language switch to its twin. */
+  page: PageId | null;
   noindex?: boolean;
 }
-const { lang, title, description, alternates, noindex = false } = Astro.props;
+const { lang, title, description, page, noindex = false } = Astro.props;
 const s = strings[lang];
+const alternates = alternatesFor(page ?? 'home');
 
 /* Data the small scripts below need in the browser. */
 const slot = (x: { open: string; close: string }) => ({
@@ -41,6 +44,7 @@ const slot = (x: { open: string; close: string }) => ({
 });
 const siteData = {
   lang,
+  altHi: lang === 'en' && page && !noindex ? alternates.hi : '',
   phoneIntl: gym.phoneIntl,
   hours: {
     mondayToSaturday: gym.hours.mondayToSaturday.map(slot),
@@ -53,8 +57,6 @@ const siteData = {
     form: s.wa.form,
     errName: s.contact.errName,
     errPhone: s.contact.errPhone,
-    menuOpen: s.ui.menuOpen,
-    menuClose: s.ui.menuClose,
   },
 };
 ---
@@ -66,11 +68,13 @@ const siteData = {
   <body>
     <a class="skip-link" href="#main">{s.ui.skip}</a>
     <OfferBanner lang={lang} />
-    <Header lang={lang} alternates={alternates} />
+    <Header lang={lang} page={page} alternates={alternates} />
     <main id="main" tabindex="-1">
       <slot />
     </main>
-    <Footer lang={lang} alternates={alternates} />
+    <Footer lang={lang} page={page} alternates={alternates} />
+    <Dock lang={lang} />
+    <CommandMenu lang={lang} page={page ?? 'home'} />
 
     <aside aria-label={s.ui.whatsapp}>
     <a
@@ -141,5 +145,14 @@ const siteData = {
   }
   .float-wa:focus-visible {
     outline-color: var(--ink);
+  }
+  /* Phones use the bottom dock instead. */
+  @media (max-width: 759px) {
+    .float-wa {
+      display: none;
+    }
+  }
+  :global(html.is-cmd-open) {
+    overflow: hidden;
   }
 </style>

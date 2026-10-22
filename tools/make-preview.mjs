@@ -1,19 +1,36 @@
 /**
- * Makes two standalone files you can open by double-clicking, no server needed:
- *   preview/pumping-iron-gym-english.html
- *   preview/pumping-iron-gym-hindi.html
+ * Makes a preview folder you can open by double-clicking, no server needed:
+ *   preview/index.html          English home page (start here)
+ *   preview/plans.html, gym.html, training.html, coach.html, contact.html, faq.html
+ *   preview/hi/index.html …     the same seven pages in Hindi
  *
- * Fonts, icons and photos are packed inside each file, and the language links point at each other.
+ * Fonts, icons and photos are packed inside each file, and every link between pages points at
+ * the matching file, so the menus, the quick menu and the language switch all work from disk.
  * Run `npm run preview:files` (it builds first).
  * These files are for looking at the design only — upload dist/ to the real host, not these.
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { join, extname, dirname } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const dist = join(root, 'dist');
 const out = join(root, 'preview');
-const files = { en: 'pumping-iron-gym-english.html', hi: 'pumping-iron-gym-hindi.html' };
+const slugs = ['', 'plans', 'gym', 'training', 'coach', 'contact', 'faq'];
+
+/* Every page: its address on the real site and its file in the preview folder. */
+const pages = [];
+for (const lang of ['en', 'hi']) {
+  for (const slug of slugs) {
+    const prefix = lang === 'en' ? '/' : '/hi/';
+    pages.push({
+      lang,
+      path: prefix + (slug ? `${slug}/` : ''),
+      src: join(dist, lang === 'en' ? '' : 'hi', slug, 'index.html'),
+      file: (lang === 'en' ? '' : 'hi/') + (slug || 'index') + '.html',
+    });
+  }
+}
+const byPath = new Map(pages.map((p) => [p.path, p]));
 
 const mime = {
   '.woff2': 'font/woff2',
@@ -34,9 +51,17 @@ const dataUri = (path) => {
   return uri;
 };
 
-function standalone(html, lang) {
-  const other = lang === 'en' ? 'hi' : 'en';
-  const home = lang === 'en' ? '/' : '/hi/';
+/** The file for a site address, written relative to the page that links to it. */
+function localLink(from, target) {
+  const [path, hash = ''] = target.split('#');
+  const page = byPath.get(path);
+  if (!page) return null;
+  const up = from.lang === 'hi' ? '../' : '';
+  const file = from.lang === 'hi' && page.lang === 'hi' ? page.file.slice(3) : up + page.file;
+  return file + (hash ? `#${hash}` : '');
+}
+
+function standalone(html, page) {
   return (
     html
       // Fonts: keep the small woff2 file, drop the older woff copy.
@@ -45,18 +70,29 @@ function standalone(html, lang) {
       // Photos (src and srcset) and icons.
       .replace(/\/_astro\/[^"\s,)]+\.(?:avif|webp|png|jpe?g|svg)/g, (p) => dataUri(p))
       .replace(/href="(\/[\w.-]+\.(?:svg|png))"/g, (_, p) => `href="${dataUri(p)}"`)
-      // Links between the two pages and within the page.
-      .replace(new RegExp(`href="${home}#`, 'g'), 'href="#')
-      .replace(new RegExp(`href="${home}"`, 'g'), 'href="#main"')
-      .replace(new RegExp(`href="${other === 'en' ? '/' : '/hi/'}"`, 'g'), `href="${files[other]}"`)
+      // Links between pages, including the language switch and the remembered-language jump.
+      .replace(/href="(\/[^"]*)"/g, (m, target) => {
+        const local = localLink(page, target);
+        return local ? `href="${local}"` : m;
+      })
+      .replace(/"altHi":"([^"]*)"/, (m, target) => {
+        const local = target && localLink(page, target);
+        return local ? `"altHi":"${local}"` : m;
+      })
       .replace(/<link rel="sitemap"[^>]*>/, '')
+      // Browsers won't load script files from disk, so put the site script inside the page.
+      .replace(/<script type="module" src="(\/_astro\/[^"]+\.js)"><\/script>/g, (_, p) => {
+        const code = readFileSync(join(dist, p), 'utf8').replace(/<\/script/gi, '<\\/script');
+        return `<script type="module">${code}</script>`;
+      })
   );
 }
 
-mkdirSync(out, { recursive: true });
-for (const [lang, name] of Object.entries(files)) {
-  const src = join(dist, lang === 'en' ? 'index.html' : 'hi/index.html');
-  if (!existsSync(src)) throw new Error('Run `npm run build` first.');
-  writeFileSync(join(out, name), standalone(readFileSync(src, 'utf8'), lang));
-  console.log('Wrote', join('preview', name));
+if (!existsSync(join(dist, 'index.html'))) throw new Error('Run `npm run build` first.');
+rmSync(out, { recursive: true, force: true });
+for (const page of pages) {
+  const target = join(out, page.file);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, standalone(readFileSync(page.src, 'utf8'), page));
 }
+console.log(`Wrote ${pages.length} pages to preview/ — open preview/index.html`);

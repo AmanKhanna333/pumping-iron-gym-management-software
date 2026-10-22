@@ -1,0 +1,17 @@
+---
+import PageShell from './PageShell.astro';
+import Contact from '../sections/Contact.astro';
+import Visit from '../sections/Visit.astro';
+import Location from '../sections/Location.astro';
+import type { Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<PageShell lang={lang} page="contact">
+  <Contact lang={lang} showHead={false} />
+  <Visit lang={lang} />
+  <Location lang={lang} />
+</PageShell>

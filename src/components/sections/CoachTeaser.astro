@@ -1,0 +1,128 @@
+---
+/** Home page: a short introduction to Anil Singh, leading to the Coach page. */
+import Icon from '../Icon.astro';
+import Photo from '../Photo.astro';
+import MoreLink from '../MoreLink.astro';
+import { photoNames } from '../../data/gym';
+import { strings, pagePath, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.coach;
+---
+<section class="section coach-teaser grid-bg" aria-labelledby="coach-teaser-title">
+  <div class="container coach-teaser__grid">
+    <div class="coach-teaser__media reveal">
+      <Photo
+        name={photoNames.coach}
+        alt={s.photoAlt}
+        placeholder={all.ui.photoComing}
+        ratio="4 / 5"
+        sizes="(min-width: 960px) 420px, 100vw"
+        widths={[400, 600, 840]}
+        parallax
+      />
+    </div>
+    <div class="coach-teaser__text">
+      <div class="section-head reveal">
+        <p class="eyebrow">{s.eyebrow}</p>
+        <h2 id="coach-teaser-title" class="h2">{s.name}</h2>
+        <p class="coach-teaser__role">{s.role}</p>
+      </div>
+      <blockquote class="coach-teaser__quote reveal">
+        <Icon name="quote" size={26} />
+        <p>{s.quote}</p>
+      </blockquote>
+      <ul role="list" class="coach-teaser__stats stagger">
+        {
+          s.stats.map((st) => (
+            <li class="steel">
+              <span class="coach-teaser__value gold-text">{st.value}</span>
+              <span class="coach-teaser__label">{st.label}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="reveal">
+        <MoreLink href={pagePath('coach', lang)} label={all.more.coach} />
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .coach-teaser {
+    background-color: var(--black);
+    border-top: 1px solid var(--line);
+  }
+  .coach-teaser__grid {
+    display: grid;
+    gap: 28px;
+  }
+  .coach-teaser__media :global(.photo) {
+    border: 1px solid var(--line-2);
+  }
+  .coach-teaser__text {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .coach-teaser__text .section-head {
+    margin-bottom: 0;
+  }
+  .coach-teaser__role {
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .coach-teaser__quote {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px;
+    border-radius: var(--radius);
+    background: var(--gold-btn);
+    color: var(--black);
+  }
+  .coach-teaser__quote p {
+    font-family: var(--font-display);
+    font-size: var(--step-2);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  :lang(hi) .coach-teaser__quote p {
+    line-height: 1.45;
+  }
+  .coach-teaser__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .coach-teaser__stats li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 16px 18px;
+    border-radius: var(--radius);
+  }
+  .coach-teaser__value {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.375rem;
+    line-height: 1.15;
+    text-transform: uppercase;
+  }
+  .coach-teaser__label {
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+  @media (min-width: 960px) {
+    .coach-teaser__grid {
+      grid-template-columns: 0.8fr 1fr;
+      gap: 64px;
+      align-items: center;
+    }
+  }
+</style>

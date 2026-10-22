@@ -1,0 +1,95 @@
+---
+/** Home page: open-now label, timings and address, leading to the Visit & Contact page. */
+import Icon from '../Icon.astro';
+import MoreLink from '../MoreLink.astro';
+import { gym } from '../../data/gym';
+import { strings, hoursLine, directionsLink, pagePath, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.visitStrip;
+const a = gym.address;
+---
+<section class="section section--dark2 visit-strip grid-bg" aria-labelledby="visit-strip-title">
+  <div class="container visit-strip__grid">
+    <div class="reveal">
+      <div class="section-head">
+        <p class="eyebrow">{s.eyebrow}</p>
+        <h2 id="visit-strip-title" class="h2">{s.title}</h2>
+      </div>
+      <ul role="list" class="visit-strip__facts">
+        <li>
+          <p class="status" data-open-status hidden>
+            <span class="status__dot" aria-hidden="true"></span>
+            <span data-open-status-text></span>
+          </p>
+        </li>
+        <li>
+          <Icon name="clock" size={20} />
+          <span>{hoursLine(lang)}</span>
+        </li>
+        <li>
+          <Icon name="pin" size={20} />
+          <span>{[a.street, a.town].filter(Boolean).join(', ')}</span>
+        </li>
+        <li>
+          <Icon name="car" size={20} />
+          <span>{all.location.parking}</span>
+        </li>
+      </ul>
+    </div>
+    <div class="visit-strip__actions reveal">
+      <a class="btn btn--primary btn--lg" href={directionsLink} target="_blank" rel="noopener" data-goatcounter-click="directions-home">
+        <Icon name="nav" />
+        <span>{all.location.directions}</span>
+      </a>
+      <MoreLink href={pagePath('contact', lang)} label={all.more.contact} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .visit-strip__grid {
+    display: grid;
+    gap: 28px;
+  }
+  .visit-strip__facts {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--ink-2);
+  }
+  .visit-strip__facts li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .visit-strip__facts :global(svg) {
+    flex: none;
+    color: var(--yellow);
+  }
+  .visit-strip__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  @media (min-width: 640px) {
+    .visit-strip__actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+  @media (min-width: 960px) {
+    .visit-strip__grid {
+      grid-template-columns: 1.4fr 1fr;
+      align-items: end;
+      gap: 48px;
+    }
+    .visit-strip__actions {
+      justify-content: flex-end;
+    }
+  }
+</style>

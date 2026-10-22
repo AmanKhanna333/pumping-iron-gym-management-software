@@ -1,0 +1,476 @@
+---
+/**
+ * The quick menu: a search box plus every page, the main actions and a few instant answers.
+ * A bottom sheet on phones, a centred palette on laptops. Opened by the dock's Menu button,
+ * the header search bar, Ctrl/⌘ + K or "/". Items are real links, so they work like any link.
+ */
+import Icon from './Icon.astro';
+import {
+  strings,
+  fill,
+  vars,
+  pageIds,
+  pageIcons,
+  pagePath,
+  hoursLine,
+  waLink,
+  telLink,
+  directionsLink,
+  type Lang,
+  type PageId,
+} from '../lib/site';
+
+interface Props {
+  lang: Lang;
+  page: PageId;
+}
+const { lang, page } = Astro.props;
+const s = strings[lang];
+const m = s.menu;
+const v = vars(lang);
+const other: Lang = lang === 'en' ? 'hi' : 'en';
+
+/* Search words in both languages, so a visitor can type either. */
+const KW: Record<string, string> = {
+  home: 'home start main होम शुरुआत',
+  plans: 'plans prices price fees fee cost rate charges membership monthly quarterly yearly discount offer student couple kitna kitni paise mahina saal प्लान कीमत फीस दाम रेट शुल्क पैसे छूट ऑफ़र मासिक महीना सालाना साल',
+  gym: 'gym floors floor equipment machines cardio treadmill strength weights terrace calisthenics gallery photos pictures ac parking facilities जिम मशीन मंज़िल कार्डियो गैलरी फ़ोटो तस्वीरें सुविधा पार्किंग',
+  training: 'training programmes programs weight loss gain muscle body wedding sports army police seniors personal trainer pt diet vajan motapa ट्रेनिंग ट्रेनर वज़न वजन मोटापा बॉडी शादी डाइट आर्मी पुलिस',
+  coach: 'coach anil singh trainer owner कोच अनिल ट्रेनर मालिक',
+  contact: 'contact visit timings time open hours map address location where enquiry form samay kahan संपर्क समय टाइम पता कहाँ नक्शा',
+  faq: 'faq questions help ladies women safe सवाल जवाब मदद',
+  trial: 'trial book whatsapp join try ट्रायल बुक व्हाट्सऐप',
+  call: 'call phone number mobile contact कॉल फ़ोन फोन नंबर मोबाइल',
+  directions: 'directions map route address location where kahan rasta रास्ता नक्शा पता कहाँ',
+  pay: 'pay upi gpay phonepe paytm fees fee payment qr cash भुगतान पेमेंट फीस नकद',
+  lang: 'hindi english language हिंदी अंग्रेज़ी भाषा',
+  aFees: 'fees fee price prices cost rate charges kitna kitni paise फीस कीमत दाम रेट शुल्क पैसे कितना कितनी',
+  aTimings: 'time timing timings open hours close closed sunday morning evening samay kab khulta समय टाइम खुला बंद कब रविवार सुबह शाम',
+  aWomen: 'ladies women woman female girls safe safety mahila महिला महिलाएं लेडीज़ लड़कियां सुरक्षित',
+  aTrial: 'trial try demo free one day ट्रायल एक दिन',
+};
+
+type Item = { key: string; label: string; hint: string; icon: string; href: string; kw: string; external?: boolean; tail?: string };
+
+const answers: Item[] = [
+  { key: 'aFees', label: m.answers.fees, hint: fill(m.answers.feesText, v), icon: 'tag', href: pagePath('plans', lang), kw: KW.aFees },
+  { key: 'aTimings', label: m.answers.timings, hint: hoursLine(lang), icon: 'clock', href: `${pagePath('contact', lang)}#timings`, kw: KW.aTimings },
+  { key: 'aWomen', label: m.answers.women, hint: m.answers.womenText, icon: 'users', href: pagePath('faq', lang), kw: KW.aWomen },
+  { key: 'aTrial', label: m.answers.trial, hint: fill(m.answers.trialText, v), icon: 'chat', href: waLink(s.wa.trial), kw: KW.aTrial, external: true },
+];
+const pages: Item[] = pageIds.map((id) => ({
+  key: id,
+  label: s.nav[id],
+  hint: fill(m.hints[id], v),
+  icon: pageIcons[id],
+  href: pagePath(id, lang),
+  kw: KW[id],
+}));
+const actions: Item[] = [
+  { key: 'trial', label: fill(m.actions.trial, v), hint: m.actions.trialHint, icon: 'chat', href: waLink(s.wa.trial), kw: KW.trial, external: true, tail: s.ui.whatsapp },
+  { key: 'call', label: fill(m.actions.call, v), hint: m.actions.callHint, icon: 'phone', href: telLink, kw: KW.call, tail: s.dock.call },
+  { key: 'directions', label: m.actions.directions, hint: m.actions.directionsHint, icon: 'nav', href: directionsLink, kw: KW.directions, external: true, tail: 'Maps' },
+  { key: 'pay', label: m.actions.pay, hint: m.actions.payHint, icon: 'qr', href: `${pagePath('plans', lang)}#pay`, kw: KW.pay, tail: 'UPI' },
+  { key: 'lang', label: m.actions.lang, hint: m.actions.langHint, icon: 'globe', href: pagePath(page, other), kw: KW.lang, tail: other === 'hi' ? 'हिंदी' : 'EN' },
+];
+const groups = [
+  { id: 'answers', name: m.groups.answers, items: answers },
+  { id: 'goto', name: m.groups.goto, items: pages },
+  { id: 'actions', name: m.groups.actions, items: actions },
+];
+const menuText = { results: m.results, result: m.result, status: m.status };
+---
+<div class="cmd" data-cmd hidden data-text={JSON.stringify(menuText)}>
+  <div class="cmd__backdrop" data-cmd-close></div>
+  <div class="cmd__panel" role="dialog" aria-modal="true" aria-labelledby="cmd-title" tabindex="-1">
+    <span class="cmd__grabber" aria-hidden="true"></span>
+    <div class="cmd__top">
+      <h2 id="cmd-title" class="cmd__title">{m.title}</h2>
+      <button class="cmd__close" type="button" data-cmd-close aria-label={m.close}>
+        <Icon name="close" size={18} />
+      </button>
+    </div>
+
+    <label class="cmd__field">
+      <Icon name="search" size={22} class="cmd__field-icon" />
+      <span class="visually-hidden">{m.search}</span>
+      <input
+        type="text"
+        data-cmd-input
+        placeholder={m.placeholder}
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="cmd-results"
+        aria-autocomplete="list"
+      />
+      <kbd class="kbd cmd__esc">Esc</kbd>
+    </label>
+
+    <div class="cmd__results" id="cmd-results" role="listbox" aria-labelledby="cmd-title">
+      {
+        groups.map((g) => (
+          <div class="cmd__group" role="group" aria-labelledby={`cmd-g-${g.id}`} data-cmd-group={g.id} hidden={g.id === 'answers'}>
+            <p class="cmd__group-name" id={`cmd-g-${g.id}`}>
+              {g.name}
+            </p>
+            {g.items.map((it) => (
+              <a
+                class:list={['cmd__item', { 'cmd__item--answer': g.id === 'answers' }]}
+                href={it.href}
+                id={`cmd-${it.key}`}
+                role="option"
+                aria-selected="false"
+                data-cmd-item
+                data-answer={g.id === 'answers' ? '' : undefined}
+                data-kw={`${it.label} ${it.hint} ${it.kw}`.toLowerCase()}
+                hidden={g.id === 'answers'}
+                target={it.external ? '_blank' : undefined}
+                rel={it.external ? 'noopener' : undefined}
+                aria-current={g.id === 'goto' && it.key === page ? 'page' : undefined}
+              >
+                <span class="cmd__well">
+                  <Icon name={it.icon} size={20} />
+                </span>
+                <span class="cmd__text">
+                  <span class="cmd__label">{it.label}</span>
+                  <span class="cmd__hint">{it.hint}</span>
+                </span>
+                <span class="cmd__tail">
+                  <kbd class="kbd cmd__enter">Enter ↵</kbd>
+                  {it.tail && <span class="cmd__tail-text">{it.tail}</span>}
+                </span>
+              </a>
+            ))}
+          </div>
+        ))
+      }
+      <p class="cmd__empty" data-cmd-empty hidden>{m.empty}</p>
+    </div>
+
+    <p class="cmd__tip">{m.tip}</p>
+    <div class="cmd__foot">
+      <span class="cmd__keys">
+        <span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> {m.keys.move}</span>
+        <span><kbd class="kbd">Enter</kbd> {m.keys.open}</span>
+        <span><kbd class="kbd">Esc</kbd> {m.keys.close}</span>
+      </span>
+      <span class="cmd__status" data-cmd-status aria-live="polite">{m.status}</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .cmd[hidden] {
+    display: none;
+  }
+  .cmd {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+  }
+  .cmd__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 8, 8, 0.64);
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+    animation: cmd-fade 0.2s ease both;
+  }
+
+  /* Phone: bottom sheet */
+  .cmd__panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 88dvh;
+    padding: 10px 16px max(18px, env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 28px 28px 0 0;
+    background: var(--neu);
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.65);
+    color: var(--ink);
+    animation: cmd-sheet 0.32s var(--ease-out) both;
+  }
+  .cmd__panel:focus {
+    outline: none;
+  }
+  .cmd__grabber {
+    align-self: center;
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    box-shadow: inset 2px 2px 4px rgba(0, 0, 0, 0.8), inset -1px -1px 3px rgba(255, 255, 255, 0.06);
+  }
+  .cmd__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cmd__title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.5rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  :lang(hi) .cmd__title {
+    letter-spacing: 0;
+  }
+  .cmd__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: var(--neu-edge);
+    border-radius: 50%;
+    background: var(--neu);
+    box-shadow: var(--raised-sm);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .cmd__close:active {
+    box-shadow: var(--pressed-sm);
+  }
+
+  .cmd__field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    height: 58px;
+    padding: 0 16px;
+    border-radius: 18px;
+    background: var(--neu);
+    box-shadow: var(--pressed);
+  }
+  .cmd__field:focus-within {
+    box-shadow: var(--pressed), 0 0 0 2px rgba(245, 183, 0, 0.5);
+  }
+  .cmd__field :global(.cmd__field-icon) {
+    flex: none;
+    color: var(--yellow);
+  }
+  .cmd__field input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 1.125rem;
+    outline: none;
+  }
+  .cmd__field input::placeholder {
+    color: #8a8a8a;
+  }
+
+  .cmd__results {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0 -6px;
+    padding: 4px 6px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cmd__group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cmd__group[hidden] {
+    display: none;
+  }
+  .cmd__group-name {
+    padding-left: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #9a9a9a;
+  }
+  :lang(hi) .cmd__group-name {
+    letter-spacing: 0.02em;
+  }
+
+  .cmd__item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: 18px;
+    color: var(--ink);
+    text-decoration: none;
+    transition: background-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+  }
+  .cmd__item[hidden] {
+    display: none;
+  }
+  .cmd__item:hover {
+    color: var(--ink);
+  }
+  .cmd__well {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: var(--neu);
+    box-shadow: var(--pressed-sm);
+    color: var(--yellow);
+    transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .cmd__text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  .cmd__label {
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .cmd__hint {
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--ink-3);
+  }
+  .cmd__item--answer .cmd__hint {
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+  .cmd__tail {
+    flex: none;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .cmd__enter {
+    display: none;
+  }
+
+  /* The highlighted item rises out of the surface; its icon well turns gold. */
+  .cmd__item[aria-selected='true'] {
+    background-color: #202020;
+    border-color: rgba(245, 183, 0, 0.24);
+    box-shadow: -4px -4px 10px rgba(255, 255, 255, 0.045), 6px 6px 14px rgba(0, 0, 0, 0.75);
+  }
+  .cmd__item[aria-selected='true'] .cmd__label {
+    color: var(--yellow);
+  }
+  .cmd__item[aria-selected='true'] .cmd__well {
+    background: var(--gold-btn);
+    color: var(--black);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  .cmd__item[aria-current='page'] .cmd__label::after {
+    content: ' ·';
+    color: var(--yellow);
+  }
+
+  .cmd__empty {
+    margin: 20px 0;
+    text-align: center;
+    color: var(--ink-3);
+  }
+  .cmd__empty[hidden] {
+    display: none;
+  }
+  .cmd__tip {
+    font-size: 0.875rem;
+    text-align: center;
+    color: var(--ink-3);
+  }
+  .cmd__esc,
+  .cmd__foot {
+    display: none;
+  }
+
+  /* Laptop and up: centred palette with keyboard hints */
+  @media (min-width: 760px) {
+    .cmd__panel {
+      top: 10vh;
+      bottom: auto;
+      left: 50%;
+      right: auto;
+      width: min(660px, calc(100% - 48px));
+      max-height: 78vh;
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 26px;
+      translate: -50% 0;
+      box-shadow: -10px -10px 26px rgba(255, 255, 255, 0.035), 18px 18px 44px rgba(0, 0, 0, 0.9);
+      animation: cmd-pop 0.22s var(--ease-out) both;
+    }
+    .cmd__grabber,
+    .cmd__top,
+    .cmd__tip {
+      display: none;
+    }
+    .cmd__esc {
+      display: inline-flex;
+    }
+    .cmd__foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 6px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 0.8125rem;
+      color: var(--ink-3);
+    }
+    .cmd__keys {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .cmd__keys > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cmd__status {
+      color: var(--yellow);
+      font-weight: 600;
+    }
+    .cmd__item[aria-selected='true'] .cmd__enter {
+      display: inline-flex;
+    }
+    .cmd__item[aria-selected='true'] .cmd__tail-text {
+      display: none;
+    }
+  }
+
+  @keyframes cmd-fade {
+    from { opacity: 0; }
+  }
+  @keyframes cmd-sheet {
+    from { translate: 0 100%; }
+  }
+  @keyframes cmd-pop {
+    from { opacity: 0; scale: 0.96; translate: -50% 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cmd__backdrop,
+    .cmd__panel {
+      animation: none;
+    }
+  }
+</style>

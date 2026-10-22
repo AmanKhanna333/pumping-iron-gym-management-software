@@ -1,13 +1,26 @@
 ---
 import Icon from './Icon.astro';
 import { gym } from '../data/gym';
-import { strings, fill, hoursLine, telLink, waLink, directionsLink, vars, type Lang } from '../lib/site';
+import {
+  strings,
+  fill,
+  hoursLine,
+  telLink,
+  waLink,
+  directionsLink,
+  vars,
+  pageIds,
+  pagePath,
+  type Lang,
+  type PageId,
+} from '../lib/site';
 
 interface Props {
   lang: Lang;
+  page: PageId | null;
   alternates: { en: string; hi: string };
 }
-const { lang, alternates } = Astro.props;
+const { lang, page, alternates } = Astro.props;
 const s = strings[lang];
 const other: Lang = lang === 'en' ? 'hi' : 'en';
 const a = gym.address;
@@ -20,6 +33,19 @@ const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
         <p class="footer__name">PUMPING IRON GYM</p>
         <p class="footer__tagline">{s.hero.line1} {s.hero.line2}</p>
       </div>
+
+      <nav id="site-pages" class="footer__pages" aria-labelledby="footer-pages-title" tabindex="-1">
+        <p id="footer-pages-title" class="footer__heading">{s.nav.pagesTitle}</p>
+        <ul role="list">
+          {pageIds.map((id) => (
+            <li>
+              <a href={pagePath(id, lang)} aria-current={page === id ? 'page' : undefined}>
+                {s.nav[id]}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <ul role="list" class="footer__list">
         <li>
@@ -81,7 +107,8 @@ const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
 <style>
   .site-footer {
     position: relative;
-    padding-block: 60px 104px;
+    /* Room at the bottom so the phone dock never covers the last line. */
+    padding-block: 60px 128px;
     background: #0b0b0b;
     color: var(--ink-3);
     font-size: 0.9375rem;
@@ -109,6 +136,35 @@ const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
   .footer__tagline {
     color: var(--yellow);
     font-weight: 600;
+  }
+  .footer__heading {
+    margin-bottom: 8px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  .footer__pages:focus {
+    outline: none;
+  }
+  .footer__pages ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+  }
+  .footer__pages a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .footer__pages a:hover {
+    color: var(--yellow);
+  }
+  .footer__pages a[aria-current='page'] {
+    color: var(--yellow);
   }
   .footer__list {
     display: flex;
@@ -158,13 +214,15 @@ const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
     color: var(--ink);
   }
 
-  @media (min-width: 900px) {
-    .footer__grid {
-      grid-template-columns: 1fr 1.4fr 1.4fr;
-      gap: 40px;
-    }
+  @media (min-width: 760px) {
     .site-footer {
       padding-bottom: 48px;
+    }
+  }
+  @media (min-width: 1000px) {
+    .footer__grid {
+      grid-template-columns: 1fr 1fr 1.3fr 1.3fr;
+      gap: 40px;
     }
   }
 </style>

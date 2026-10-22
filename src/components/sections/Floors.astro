@@ -1,22 +1,33 @@
 ---
 import Photo from '../Photo.astro';
+import MoreLink from '../MoreLink.astro';
 import { photoNames } from '../../data/gym';
-import { strings, type Lang } from '../../lib/site';
+import { strings, pagePath, type Lang } from '../../lib/site';
 
 interface Props {
   lang: Lang;
+  /** Hide the heading when the page header already says it. */
+  showHead?: boolean;
+  /** Show a link to The Gym page (used on the home page). */
+  more?: boolean;
 }
-const { lang } = Astro.props;
+const { lang, showHead = true, more = false } = Astro.props;
 const all = strings[lang];
 const s = all.floors;
 const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
 ---
 <section id="floors" class="section section--dark2 floors grid-bg" aria-labelledby="floors-title">
   <div class="container">
-    <div class="section-head reveal">
-      <p class="eyebrow">{s.eyebrow}</p>
-      <h2 id="floors-title" class="h2">{s.title}</h2>
-    </div>
+    {
+      showHead ? (
+        <div class="section-head reveal">
+          <p class="eyebrow">{s.eyebrow}</p>
+          <h2 id="floors-title" class="h2">{s.title}</h2>
+        </div>
+      ) : (
+        <h2 id="floors-title" class="visually-hidden">{s.title}</h2>
+      )
+    }
 
     <ol role="list" class="floors__grid stagger">
       {
@@ -50,6 +61,11 @@ const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
     <div class="floors__extras reveal">
       <p>{s.extras}</p>
       <p>{s.comingSoon}</p>
+      {more && (
+        <div class="floors__more">
+          <MoreLink href={pagePath('gym', lang)} label={all.more.gym} />
+        </div>
+      )}
     </div>
   </div>
 </section>
@@ -119,6 +135,9 @@ const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
     border-radius: 999px;
     font-size: var(--step--1);
     color: var(--ink);
+  }
+  .floors__more {
+    margin-top: 16px;
   }
   .floors__extras {
     display: flex;

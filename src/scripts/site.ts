@@ -6,6 +6,8 @@
 type Slot = { open: string; close: string; openLabel: string; closeLabel: string };
 type SiteData = {
   lang: 'en' | 'hi';
+  /** Address of this page in Hindi; empty where there is none (e.g. the 404 page). */
+  altHi: string;
   phoneIntl: string;
   hours: { mondayToSaturday: Slot[]; sunday: Slot[] };
   t: Record<string, string>;
@@ -39,38 +41,160 @@ function rememberLanguage(data: SiteData) {
     });
   });
 
-  // A visitor who chose Hindi before lands on the Hindi page next time.
-  if (data.lang === 'en' && location.pathname === '/') {
+  // A visitor who chose Hindi before lands on the Hindi version of the page next time.
+  if (data.lang === 'en' && data.altHi) {
     try {
-      if (localStorage.getItem(LANG_KEY) === 'hi') location.replace(`/hi/${location.hash}`);
+      if (localStorage.getItem(LANG_KEY) === 'hi') location.replace(`${data.altHi}${location.hash}`);
     } catch {
       /* storage blocked: stay on English */
     }
   }
 }
 
-/* ---------- Mobile menu ---------- */
+/* ---------- Quick menu (command bar) ---------- */
 
-function initMenu(data: SiteData) {
-  const button = document.querySelector<HTMLButtonElement>('[data-menu-button]');
-  const menu = document.querySelector<HTMLElement>('[data-menu]');
-  if (!button || !menu) return;
+function initCommandMenu() {
+  const root = document.querySelector<HTMLElement>('[data-cmd]');
+  if (!root) return;
+  const input = root.querySelector<HTMLInputElement>('[data-cmd-input]')!;
+  const items = [...root.querySelectorAll<HTMLAnchorElement>('[data-cmd-item]')];
+  const groups = [...root.querySelectorAll<HTMLElement>('[data-cmd-group]')];
+  const empty = root.querySelector<HTMLElement>('[data-cmd-empty]')!;
+  const status = root.querySelector<HTMLElement>('[data-cmd-status]')!;
+  const text = JSON.parse(root.dataset.text ?? '{}') as { results: string; result: string; status: string };
+  let visible: HTMLAnchorElement[] = [];
+  let sel = 0;
+  let lastFocus: HTMLElement | null = null;
+  const panel = root.querySelector<HTMLElement>('.cmd__panel')!;
+  // On touch screens, opening the menu shouldn't throw up the keyboard over the list: people mostly tap a page.
+  const touch = () => window.matchMedia('(pointer: coarse)').matches;
 
-  const setOpen = (open: boolean) => {
-    button.setAttribute('aria-expanded', String(open));
-    button.setAttribute('aria-label', open ? data.t.menuClose : data.t.menuOpen);
-    menu.hidden = !open;
+  // Show the right shortcut on Macs.
+  if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
+    document.querySelectorAll('[data-shortcut]').forEach((k) => (k.textContent = '⌘ K'));
+  }
+
+  const setActive = (i: number) => {
+    sel = Math.max(0, Math.min(i, visible.length - 1));
+    items.forEach((it) => it.setAttribute('aria-selected', 'false'));
+    const current = visible[sel];
+    if (current) {
+      current.setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', current.id);
+      current.scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   };
 
-  button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
-  menu.querySelectorAll('[data-menu-link]').forEach((link) => link.addEventListener('click', () => setOpen(false)));
+  const filter = () => {
+    const q = input.value.trim().toLowerCase();
+    // Every word typed must appear somewhere in the item's keywords ("fees kitni", "sunday time").
+    const words = q.split(/\s+/).filter(Boolean);
+    items.forEach((it) => {
+      const kw = it.dataset.kw ?? '';
+      const match = words.every((w) => kw.includes(w));
+      it.hidden = 'answer' in it.dataset ? !(q && match) : !match;
+    });
+    groups.forEach((g) => (g.hidden = !g.querySelector('[data-cmd-item]:not([hidden])')));
+    // Answers come first in the page order, so the list reads answers → pages → actions.
+    visible = items.filter((it) => !it.hidden);
+    empty.hidden = visible.length > 0;
+    status.textContent = q
+      ? visible.length === 1
+        ? text.result
+        : text.results.replace('{n}', String(visible.length))
+      : text.status;
+    if (!q && touch()) {
+      // Nothing typed on a phone: no pre-selected row, since there's no Enter key to act on it.
+      items.forEach((it) => it.setAttribute('aria-selected', 'false'));
+      input.removeAttribute('aria-activedescendant');
+      sel = 0;
+    } else {
+      setActive(0);
+    }
+  };
+
+  const open = () => {
+    if (!root.hidden) return;
+    lastFocus = document.activeElement as HTMLElement | null;
+    root.hidden = false;
+    document.documentElement.classList.add('is-cmd-open');
+    input.value = '';
+    filter();
+    requestAnimationFrame(() => (touch() ? panel : input).focus({ preventScroll: true }));
+  };
+  const close = () => {
+    if (root.hidden) return;
+    root.hidden = true;
+    document.documentElement.classList.remove('is-cmd-open');
+    lastFocus?.focus?.({ preventScroll: true });
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-cmd-open]').forEach((el) =>
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      open();
+    }),
+  );
+  root.querySelectorAll('[data-cmd-close]').forEach((el) => el.addEventListener('click', close));
+  input.addEventListener('input', filter);
+  items.forEach((it) => {
+    it.addEventListener('mousemove', () => {
+      const i = visible.indexOf(it);
+      if (i !== sel) setActive(i);
+    });
+    // Close as the link is followed (matters for links within the same page and new tabs).
+    it.addEventListener('click', () => window.setTimeout(close, 0));
+  });
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
-      setOpen(false);
-      button.focus();
+    const key = e.key;
+    if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (root.hidden) open();
+      else close();
+      return;
+    }
+    if (root.hidden) {
+      const typing = /input|textarea|select/i.test((document.activeElement as HTMLElement)?.tagName ?? '');
+      if (key === '/' && !typing) {
+        e.preventDefault();
+        open();
+      }
+      return;
+    }
+    if (key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (key === 'ArrowDown') {
+      e.preventDefault();
+      setActive(sel + 1 >= visible.length ? 0 : sel + 1);
+    } else if (key === 'ArrowUp') {
+      e.preventDefault();
+      setActive(sel - 1 < 0 ? visible.length - 1 : sel - 1);
+    } else if (key === 'Enter' && document.activeElement === input) {
+      e.preventDefault();
+      visible[sel]?.click();
+    } else if (key === 'Tab') {
+      // Keep keyboard focus inside the menu while it's open.
+      const focusables = [...root.querySelectorAll<HTMLElement>('button, input, a[href]:not([hidden])')].filter(
+        (el) => el.offsetParent !== null,
+      );
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
     }
   });
-  window.matchMedia('(min-width: 1080px)').addEventListener('change', (e) => e.matches && setOpen(false));
+
+  // Back/forward cache: make sure a restored page never shows the menu still open.
+  window.addEventListener('pageshow', () => close());
 }
 
 /* ---------- Open now / closed now (India time) ---------- */
@@ -234,7 +358,7 @@ export function initSite() {
   const data = readData();
   if (!data) return;
   rememberLanguage(data);
-  initMenu(data);
+  initCommandMenu();
   initOpenStatus(data);
   initOffer();
   initEnquiryForm(data);

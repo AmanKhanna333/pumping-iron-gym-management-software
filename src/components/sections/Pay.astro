@@ -1,0 +1,109 @@
+---
+/** Plans page: how to pay fees. Shows the owner's UPI QR and a "Pay with UPI" button once they're added. */
+import Icon from '../Icon.astro';
+import { Image } from 'astro:assets';
+import { gym } from '../../data/gym';
+import { findUpiQr } from '../../lib/photos';
+import { strings, upiLink, waLink, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.contact;
+const qr = findUpiQr();
+---
+<section id="pay" class="section section--dark2 pay-section grid-bg" aria-labelledby="pay-title">
+  <div class="container">
+    <div class="pay steel reveal">
+      <div class="pay__head">
+        <span class="pay__icon"><Icon name="qr" size={24} /></span>
+        <h2 id="pay-title" class="h3">{s.payTitle}</h2>
+      </div>
+      {
+        qr || upiLink ? (
+          <div class="pay__body">
+            {qr && <Image src={qr} alt={s.qrAlt} width={200} class="pay__qr" />}
+            <div class="pay__text">
+              <p>{s.payText}</p>
+              {gym.upi.id && <p class="pay__id">UPI: {gym.upi.id}</p>}
+              <div class="pay__buttons">
+                {upiLink && (
+                  <a class="btn btn--primary" href={upiLink}>
+                    <Icon name="qr" size={20} />
+                    <span>{s.payButton}</span>
+                  </a>
+                )}
+                <a class="btn btn--ghost" href={waLink(all.wa.general)} target="_blank" rel="noopener">
+                  <Icon name="chat" size={20} />
+                  <span>{all.ui.whatsapp}</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p class="pay__fallback">{s.payFallback}</p>
+        )
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .pay {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 760px;
+    padding: 26px 22px;
+    border-radius: var(--radius-lg);
+  }
+  .pay__head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .pay__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: var(--gold-btn);
+    color: var(--black);
+  }
+  .pay__body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+  }
+  .pay__qr {
+    width: 200px;
+    height: auto;
+    padding: 10px;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .pay__text {
+    display: flex;
+    flex: 1 1 240px;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--ink-2);
+  }
+  .pay__id {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .pay__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pay__fallback {
+    color: var(--ink-2);
+  }
+</style>

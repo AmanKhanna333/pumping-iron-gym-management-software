@@ -1,0 +1,98 @@
+---
+/** Phone-only bar fixed to the bottom of the screen: Menu, Call, WhatsApp, Directions. */
+import Icon from './Icon.astro';
+import { strings, waLink, telLink, directionsLink, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang];
+---
+<nav class="dock" aria-label={s.dock.label}>
+  <a href="#site-pages" class="dock__item" data-cmd-open aria-haspopup="dialog">
+    <span class="dock__well dock__well--gold"><Icon name="grid" size={20} /></span>
+    <span>{s.dock.menu}</span>
+  </a>
+  <a href={telLink} class="dock__item" data-goatcounter-click="call-dock">
+    <span class="dock__well"><Icon name="phone" size={19} /></span>
+    <span>{s.dock.call}</span>
+  </a>
+  <a href={waLink(s.wa.general)} class="dock__item" target="_blank" rel="noopener" data-goatcounter-click="whatsapp-dock">
+    <span class="dock__well"><Icon name="chat" size={20} /></span>
+    <span>{s.dock.whatsapp}</span>
+  </a>
+  <a href={directionsLink} class="dock__item" target="_blank" rel="noopener" data-goatcounter-click="directions-dock">
+    <span class="dock__well"><Icon name="nav" size={20} /></span>
+    <span>{s.dock.directions}</span>
+  </a>
+</nav>
+
+<style>
+  .dock {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    max-width: 520px;
+    margin-inline: auto;
+    padding: 8px;
+    border: var(--neu-edge);
+    border-radius: 26px;
+    background: var(--neu);
+    box-shadow: -6px -6px 16px rgba(255, 255, 255, 0.04), 10px 10px 24px rgba(0, 0, 0, 0.85);
+  }
+  .dock__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 64px;
+    padding: 4px 0;
+    border-radius: 18px;
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .dock__item:hover {
+    color: var(--ink);
+  }
+  .dock__well {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: var(--neu);
+    box-shadow: var(--pressed-sm);
+    color: var(--yellow);
+    transition: box-shadow 0.15s ease;
+  }
+  .dock__well--gold {
+    background: var(--gold-btn);
+    color: var(--black);
+    box-shadow: var(--raised-sm), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  .dock__item:active .dock__well {
+    box-shadow: inset 4px 4px 9px rgba(0, 0, 0, 0.85);
+  }
+  .dock__item:focus-visible {
+    outline-offset: -2px;
+  }
+
+  @media (min-width: 760px) {
+    .dock {
+      display: none;
+    }
+  }
+</style>

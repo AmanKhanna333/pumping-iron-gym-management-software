@@ -1,0 +1,70 @@
+---
+/** The heading block at the top of every page except the home page. */
+import { strings, fill, vars, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+  page: 'plans' | 'gym' | 'training' | 'coach' | 'contact' | 'faq';
+}
+const { lang, page } = Astro.props;
+const p = strings[lang].pages[page];
+const v = vars(lang);
+---
+<div class="page-hero grid-bg">
+  <span class="page-hero__tape hazard" aria-hidden="true"></span>
+  <div class="container page-hero__inner reveal">
+    <p class="eyebrow">{p.eyebrow}</p>
+    <h1 id="page-title" class="h1 page-hero__title">{fill(p.h1, v)}</h1>
+    <p class="lead page-hero__lead">{fill(p.lead, v)}</p>
+    <slot />
+  </div>
+</div>
+
+<style>
+  .page-hero {
+    position: relative;
+    overflow: clip;
+    padding-block: 40px 44px;
+    background-color: var(--black);
+    border-bottom: 1px solid var(--line);
+  }
+  .page-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(50% 70% at 90% 0%, rgba(245, 183, 0, 0.14), transparent 70%);
+  }
+  .page-hero__tape {
+    position: absolute;
+    right: -40px;
+    bottom: 26px;
+    width: 220px;
+    height: 18px;
+    rotate: -8deg;
+    opacity: 0.9;
+  }
+  .page-hero__inner {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .page-hero__title {
+    max-width: 16ch;
+    font-size: var(--step-5);
+    line-height: 0.98;
+  }
+  :lang(hi) .page-hero__title {
+    font-size: calc(var(--step-5) * 0.7);
+    line-height: 1.2;
+  }
+  .page-hero__lead {
+    max-width: 52ch;
+  }
+  @media (min-width: 1024px) {
+    .page-hero {
+      padding-block: 72px 76px;
+    }
+  }
+</style>

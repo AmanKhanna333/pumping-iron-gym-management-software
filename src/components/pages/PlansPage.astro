@@ -1,0 +1,17 @@
+---
+import PageShell from './PageShell.astro';
+import Plans from '../sections/Plans.astro';
+import Pay from '../sections/Pay.astro';
+import CtaBand from '../CtaBand.astro';
+import type { Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<PageShell lang={lang} page="plans">
+  <Plans lang={lang} showHead={false} />
+  <Pay lang={lang} />
+  <CtaBand lang={lang} />
+</PageShell>

@@ -1,0 +1,88 @@
+---
+/** The Gym page: everything on site, as a grid of steel plates. */
+import Icon from '../Icon.astro';
+import { strings, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].facilities;
+---
+<section id="facilities" class="section facilities grid-bg" aria-labelledby="facilities-title">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="facilities-title" class="h2">{s.title}</h2>
+    </div>
+    <ul role="list" class="facilities__grid stagger">
+      {
+        s.items.map((f) => (
+          <li class="facility steel lift">
+            <span class="facility__icon">
+              <Icon name={f.icon} size={22} />
+            </span>
+            <span>{f.label}</span>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="facilities__equipment reveal">
+      <Icon name="dumbbell" size={22} />
+      <span>{s.equipment}</span>
+    </p>
+  </div>
+</section>
+
+<style>
+  .facilities {
+    background-color: var(--black);
+    border-top: 1px solid var(--line);
+  }
+  .facilities__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .facility {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 16px;
+    border-radius: var(--radius);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .facility__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    border: 1px solid rgba(245, 183, 0, 0.45);
+    background: rgba(245, 183, 0, 0.08);
+    color: var(--yellow);
+  }
+  .facilities__equipment {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 24px;
+    color: var(--ink-2);
+  }
+  .facilities__equipment :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--yellow);
+  }
+  @media (min-width: 900px) {
+    .facilities__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .facility {
+      padding: 24px 20px;
+    }
+  }
+</style>

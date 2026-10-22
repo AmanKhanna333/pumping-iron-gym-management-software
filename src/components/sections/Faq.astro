@@ -3,8 +3,9 @@ import { strings, fill, vars, type Lang } from '../../lib/site';
 
 interface Props {
   lang: Lang;
+  showHead?: boolean;
 }
-const { lang } = Astro.props;
+const { lang, showHead = true } = Astro.props;
 const s = strings[lang].faq;
 const v = vars(lang);
 const items = s.items.map((i) => ({ q: i.q, a: fill(i.a, v) }));
@@ -23,10 +24,16 @@ const faqData = {
 ---
 <section id="faq" class="section section--paper2 faq" aria-labelledby="faq-title">
   <div class="container faq__grid">
-    <div class="section-head reveal">
-      <p class="eyebrow">{s.eyebrow}</p>
-      <h2 id="faq-title" class="h2">{s.title}</h2>
-    </div>
+    {
+      showHead ? (
+        <div class="section-head reveal">
+          <p class="eyebrow">{s.eyebrow}</p>
+          <h2 id="faq-title" class="h2">{s.title}</h2>
+        </div>
+      ) : (
+        <h2 id="faq-title" class="visually-hidden">{s.title}</h2>
+      )
+    }
 
     <div class="faq__list reveal">
       {
@@ -46,6 +53,10 @@ const faqData = {
 </section>
 
 <style>
+  /* On the FAQ page (no side heading) keep lines a comfortable reading length. */
+  .faq__grid:not(:has(> .section-head)) .faq__list {
+    max-width: 880px;
+  }
   .faq__list {
     border-top: 1px solid #c9bfaf;
   }
@@ -107,7 +118,7 @@ const faqData = {
   }
 
   @media (min-width: 960px) {
-    .faq__grid {
+    .faq__grid:has(> .section-head) {
       display: grid;
       grid-template-columns: 0.8fr 1.2fr;
       gap: 64px;

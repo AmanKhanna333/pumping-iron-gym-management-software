@@ -1,0 +1,108 @@
+---
+/** Home page: all four prices at a glance, leading to the full Plans page. */
+import MoreLink from '../MoreLink.astro';
+import { gym } from '../../data/gym';
+import { strings, fill, planRows, pagePath, waLink, vars, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.plans;
+const rows = planRows(lang);
+---
+<section class="section section--paper glance" aria-labelledby="glance-title">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="glance-title" class="h2">{s.title}</h2>
+      <p class="lead">{fill(s.text, vars(lang))}</p>
+    </div>
+
+    <ul role="list" class="glance__grid stagger">
+      {
+        rows.map((p) => (
+          <li class:list={['glance__tile lift', p.bestValue ? 'steel glance__tile--best' : 'plate']}>
+            <span class="glance__name">{p.name}</span>
+            <span class:list={['glance__price', { 'gold-text': p.bestValue }]}>₹{p.price}</span>
+            <span class="glance__sub">{p.months === 1 ? s.monthlySub : p.sub.split(' · ')[0]}</span>
+            {p.bestValue && <span class="glance__badge">{s.bestValue}</span>}
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="glance__actions reveal">
+      <MoreLink href={pagePath('plans', lang)} label={all.more.plans} tone="light" />
+      <p>
+        {fill(s.trial, { fee: gym.trialDayFee })}{' '}
+        <a href={waLink(all.wa.trial)} target="_blank" rel="noopener">{s.trialLink}</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .glance__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .glance__tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 18px 16px;
+    border-radius: var(--radius);
+  }
+  .glance__tile--best {
+    color: var(--ink);
+    border-color: rgba(245, 183, 0, 0.55);
+  }
+  .glance__name {
+    font-weight: 700;
+  }
+  .glance__price {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+    line-height: 1.1;
+  }
+  .glance__sub {
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .glance__tile--best .glance__sub {
+    color: var(--ink-2);
+  }
+  .glance__badge {
+    align-self: flex-start;
+    margin-top: 6px;
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: var(--gold-btn);
+    color: var(--black);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .glance__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 24px;
+    margin-top: 24px;
+    color: var(--text-2);
+  }
+  @media (min-width: 900px) {
+    .glance__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .glance__tile {
+      padding: 22px 20px;
+    }
+  }
+</style>

@@ -1,0 +1,15 @@
+---
+import PageShell from './PageShell.astro';
+import Coach from '../sections/Coach.astro';
+import CtaBand from '../CtaBand.astro';
+import type { Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<PageShell lang={lang} page="coach">
+  <Coach lang={lang} showHead={false} />
+  <CtaBand lang={lang} />
+</PageShell>

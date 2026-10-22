@@ -1,0 +1,28 @@
+---
+/** "See all plans →" style link that leads from a home-page preview to its full page. */
+import Icon from './Icon.astro';
+
+interface Props {
+  href: string;
+  label: string;
+  /** 'dark' on black sections, 'light' on the warm off-white ones. */
+  tone?: 'dark' | 'light';
+}
+const { href, label, tone = 'dark' } = Astro.props;
+---
+<a class:list={['btn', 'more-link', tone === 'dark' ? 'btn--ghost' : 'btn--outline']} href={href}>
+  <span>{label}</span>
+  <Icon name="arrowRight" size={20} />
+</a>
+
+<style>
+  .more-link :global(svg) {
+    transition: translate 0.3s var(--ease-out);
+  }
+  .more-link:hover :global(svg) {
+    translate: 4px 0;
+  }
+  .more-link.btn--ghost :global(svg) {
+    color: var(--yellow);
+  }
+</style>

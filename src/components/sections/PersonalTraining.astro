@@ -1,0 +1,81 @@
+---
+/** Training page: personal training with a diet plan. */
+import Icon from '../Icon.astro';
+import MoreLink from '../MoreLink.astro';
+import { strings, pagePath, waLink, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.plans;
+---
+<section class="section section--dark2 pt-section grid-bg" aria-labelledby="pt-title">
+  <div class="container">
+    <div class="pt-panel steel reveal">
+      <span class="pt-panel__icon"><Icon name="user" size={26} /></span>
+      <div class="pt-panel__text">
+        <h2 id="pt-title" class="h2">{s.ptTitle}</h2>
+        <p class="lead">{s.ptText}</p>
+        <p class="pt-panel__note">{all.coach.note}</p>
+      </div>
+      <div class="pt-panel__actions">
+        <a class="btn btn--primary btn--lg" href={waLink(all.wa.pt)} target="_blank" rel="noopener" data-magnetic data-goatcounter-click="whatsapp-pt-training">
+          <Icon name="chat" />
+          <span>{s.ptCta}</span>
+        </a>
+        <MoreLink href={pagePath('plans', lang)} label={all.more.plans} />
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .pt-panel {
+    display: grid;
+    gap: 20px;
+    padding: 28px 22px;
+    border-radius: var(--radius-lg);
+  }
+  .pt-panel__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: var(--gold-btn);
+    color: var(--black);
+  }
+  .pt-panel__text {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pt-panel__note {
+    color: var(--ink-2);
+  }
+  .pt-panel__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  @media (min-width: 640px) {
+    .pt-panel__actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+  @media (min-width: 1000px) {
+    .pt-panel {
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 32px;
+      padding: 40px;
+    }
+    .pt-panel__actions {
+      flex-direction: column;
+    }
+  }
+</style>

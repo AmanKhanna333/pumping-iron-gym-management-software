@@ -1,0 +1,19 @@
+---
+import PageShell from './PageShell.astro';
+import Floors from '../sections/Floors.astro';
+import Facilities from '../sections/Facilities.astro';
+import Gallery from '../sections/Gallery.astro';
+import CtaBand from '../CtaBand.astro';
+import type { Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<PageShell lang={lang} page="gym">
+  <Floors lang={lang} showHead={false} />
+  <Facilities lang={lang} />
+  <Gallery lang={lang} />
+  <CtaBand lang={lang} />
+</PageShell>

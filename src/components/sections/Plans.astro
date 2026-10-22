@@ -5,8 +5,9 @@ import { strings, fill, planRows, waLink, vars, type Lang } from '../../lib/site
 
 interface Props {
   lang: Lang;
+  showHead?: boolean;
 }
-const { lang } = Astro.props;
+const { lang, showHead = true } = Astro.props;
 const all = strings[lang];
 const s = all.plans;
 const v = vars(lang);
@@ -14,11 +15,17 @@ const rows = planRows(lang);
 ---
 <section id="plans" class="section section--paper plans" aria-labelledby="plans-title">
   <div class="container">
-    <div class="section-head reveal">
-      <p class="eyebrow">{s.eyebrow}</p>
-      <h2 id="plans-title" class="h2">{s.title}</h2>
-      <p class="lead">{fill(s.text, v)}</p>
-    </div>
+    {
+      showHead ? (
+        <div class="section-head reveal">
+          <p class="eyebrow">{s.eyebrow}</p>
+          <h2 id="plans-title" class="h2">{s.title}</h2>
+          <p class="lead">{fill(s.text, v)}</p>
+        </div>
+      ) : (
+        <h2 id="plans-title" class="visually-hidden">{s.eyebrow}</h2>
+      )
+    }
 
     <ul role="list" class="plans__grid stagger">
       {

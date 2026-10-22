@@ -1,0 +1,17 @@
+---
+import PageShell from './PageShell.astro';
+import Programmes from '../sections/Programmes.astro';
+import PersonalTraining from '../sections/PersonalTraining.astro';
+import CtaBand from '../CtaBand.astro';
+import type { Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<PageShell lang={lang} page="training">
+  <Programmes lang={lang} showHead={false} />
+  <PersonalTraining lang={lang} />
+  <CtaBand lang={lang} />
+</PageShell>

@@ -1,0 +1,19 @@
+---
+/** Shared wrapper for the inner pages: layout, title and page header. */
+import Layout from '../../layouts/Layout.astro';
+import PageHero from '../PageHero.astro';
+import { strings, fill, vars, type Lang } from '../../lib/site';
+
+type InnerPage = 'plans' | 'gym' | 'training' | 'coach' | 'contact' | 'faq';
+interface Props {
+  lang: Lang;
+  page: InnerPage;
+}
+const { lang, page } = Astro.props;
+const p = strings[lang].pages[page];
+const v = vars(lang);
+---
+<Layout lang={lang} page={page} title={fill(p.title, v)} description={fill(p.description, v)}>
+  <PageHero lang={lang} page={page}><slot name="hero" /></PageHero>
+  <slot />
+</Layout>

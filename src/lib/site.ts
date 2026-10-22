@@ -15,6 +15,35 @@ export const rupees = (n: number) => n.toLocaleString('en-IN');
 
 export const homePath = (lang: Lang) => (lang === 'en' ? '/' : '/hi/');
 
+/* ---------- Pages ---------- */
+
+export const pageIds = ['home', 'plans', 'gym', 'training', 'coach', 'contact', 'faq'] as const;
+export type PageId = (typeof pageIds)[number];
+
+const slugs: Record<PageId, string> = {
+  home: '',
+  plans: 'plans/',
+  gym: 'gym/',
+  training: 'training/',
+  coach: 'coach/',
+  contact: 'contact/',
+  faq: 'faq/',
+};
+export const pageIcons: Record<PageId, string> = {
+  home: 'home',
+  plans: 'tag',
+  gym: 'dumbbell',
+  training: 'flame',
+  coach: 'user',
+  contact: 'pin',
+  faq: 'help',
+};
+
+/** "/plans/" or "/hi/plans/" */
+export const pagePath = (id: PageId, lang: Lang) => `${homePath(lang)}${slugs[id]}`;
+/** The same page in both languages, for the language switch and Google. */
+export const alternatesFor = (id: PageId) => ({ en: pagePath(id, 'en'), hi: pagePath(id, 'hi') });
+
 /* ---------- Time ---------- */
 
 type Slot = { open: string; close: string };
@@ -128,7 +157,15 @@ export function offerFor(lang: Lang) {
 
 /** Values shared by many templates. */
 export function vars(lang: Lang) {
+  const price = (id: string) => rupees(gym.plans.find((p) => p.id === id)?.price ?? 0);
+  const cheapest = Math.min(...gym.plans.map((p) => Math.round(p.price / p.months)));
   return {
+    monthly: price('monthly'),
+    quarterly: price('quarterly'),
+    half: price('halfYearly'),
+    yearly: price('yearly'),
+    min: rupees(cheapest),
+    n: strings[lang].faq.items.length,
     town: gym.address.town,
     trial: gym.trialDayFee,
     fee: gym.trialDayFee,

@@ -3,31 +3,23 @@ import Icon from './Icon.astro';
 import { Image } from 'astro:assets';
 import { findLogo } from '../lib/photos';
 import { gym } from '../data/gym';
-import { strings, homePath, waLink, telLink, type Lang } from '../lib/site';
+import { strings, homePath, pagePath, waLink, type Lang, type PageId } from '../lib/site';
 
 interface Props {
   lang: Lang;
+  page: PageId | null;
   alternates: { en: string; hi: string };
 }
-const { lang, alternates } = Astro.props;
+const { lang, page, alternates } = Astro.props;
 const s = strings[lang];
-const home = homePath(lang);
 const logo = findLogo();
 const other: Lang = lang === 'en' ? 'hi' : 'en';
-
-const links = [
-  { href: `${home}#plans`, label: s.nav.plans },
-  { href: `${home}#floors`, label: s.nav.floors },
-  { href: `${home}#coach`, label: s.nav.coach },
-  { href: `${home}#timings`, label: s.nav.timings },
-  { href: `${home}#faq`, label: s.nav.faq },
-  { href: `${home}#contact`, label: s.nav.contact },
-];
+const navIds: PageId[] = ['plans', 'gym', 'training', 'coach', 'contact', 'faq'];
 ---
-<header class="site-header" data-header>
+<header class="site-header">
   <span class="scroll-progress" aria-hidden="true"></span>
   <div class="container header__inner">
-    <a class="brand" href={home}>
+    <a class="brand" href={homePath(lang)} aria-current={page === 'home' ? 'page' : undefined}>
       {
         logo ? (
           <Image src={logo} alt={gym.name} height={44} class="brand__logo" loading="eager" />
@@ -42,15 +34,22 @@ const links = [
 
     <nav class="header__nav" aria-label={s.ui.mainNav}>
       <ul role="list">
-        {links.map((l) => (
+        {navIds.map((id) => (
           <li>
-            <a href={l.href}>{l.label}</a>
+            <a href={pagePath(id, lang)} aria-current={page === id ? 'page' : undefined}>
+              {s.nav[id]}
+            </a>
           </li>
         ))}
       </ul>
     </nav>
 
     <div class="header__actions">
+      <a class="search-pill" href="#site-pages" data-cmd-open aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /">
+        <Icon name="search" size={18} />
+        <span class="search-pill__text">{s.menu.pill}</span>
+        <kbd class="kbd" data-shortcut aria-hidden="true">Ctrl K</kbd>
+      </a>
       <nav class="lang" aria-label={s.ui.language}>
         <span class="lang__item lang__item--current" aria-current="true">{lang === 'en' ? 'EN' : 'हिंदी'}</span>
         <a
@@ -73,42 +72,9 @@ const links = [
       >
         {s.ui.bookTrial}
       </a>
-      <button
-        class="menu-btn"
-        type="button"
-        aria-expanded="false"
-        aria-controls="mobile-menu"
-        aria-label={s.ui.menuOpen}
-        data-menu-button
-      >
-        <Icon name="menu" class="menu-btn__open" />
-        <Icon name="close" class="menu-btn__close" />
-      </button>
-    </div>
-  </div>
-
-  <div id="mobile-menu" class="mobile-menu" hidden data-menu>
-    <div class="container">
-      <ul role="list" class="mobile-menu__links">
-        {links.map((l) => (
-          <li>
-            <a href={l.href} data-menu-link>
-              <span>{l.label}</span>
-              <Icon name="arrowRight" size={20} />
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div class="mobile-menu__cta">
-        <a class="btn btn--primary btn--lg btn--block" href={waLink(s.wa.trial)} target="_blank" rel="noopener">
-          <Icon name="chat" />
-          {s.ui.bookTrial}
-        </a>
-        <a class="btn btn--ghost btn--lg btn--block" href={telLink}>
-          <Icon name="phone" size={20} />
-          <span>{s.ui.call} {gym.phoneDisplay}</span>
-        </a>
-      </div>
+      <a class="menu-btn" href="#site-pages" data-cmd-open aria-haspopup="dialog" aria-label={s.menu.open}>
+        <Icon name="grid" size={20} />
+      </a>
     </div>
   </div>
 </header>
@@ -129,9 +95,6 @@ const links = [
       -webkit-backdrop-filter: blur(18px) saturate(160%);
       backdrop-filter: blur(18px) saturate(160%);
     }
-    .mobile-menu {
-      background: rgba(14, 14, 14, 0.75) !important;
-    }
   }
   .header__inner {
     display: flex;
@@ -144,11 +107,13 @@ const links = [
   .brand {
     display: flex;
     align-items: center;
+    flex: none;
     color: var(--ink);
     text-decoration: none;
-    flex: none;
   }
-  .brand:hover { color: var(--ink); }
+  .brand:hover {
+    color: var(--ink);
+  }
   .brand__word {
     display: flex;
     flex-direction: column;
@@ -177,40 +142,88 @@ const links = [
   }
   .header__nav ul {
     display: flex;
-    gap: 4px;
+    gap: 2px;
   }
   .header__nav a {
+    position: relative;
     display: block;
-    padding: 10px 12px;
+    padding: 10px 11px;
     border-radius: 8px;
     color: var(--ink-2);
     font-weight: 500;
     text-decoration: none;
+    white-space: nowrap;
   }
   .header__nav a:hover {
     color: var(--ink);
     background: rgba(243, 238, 230, 0.06);
   }
+  .header__nav a[aria-current='page'] {
+    color: var(--ink);
+  }
+  .header__nav a[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    left: 11px;
+    right: 11px;
+    bottom: 3px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--gold-btn);
+  }
 
   .header__actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+  }
+
+  /* Neumorphic search bar: opens the quick menu. */
+  .search-pill {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    width: clamp(220px, 28vw, 340px);
+    height: 44px;
+    padding: 0 10px 0 14px;
+    border-radius: 14px;
+    background: var(--neu);
+    box-shadow: var(--pressed-sm);
+    color: var(--ink-3);
+    font-size: 0.9375rem;
+    text-decoration: none;
+    transition: color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .search-pill :global(svg) {
+    flex: none;
+    color: var(--yellow);
+  }
+  .search-pill__text {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .search-pill:hover {
+    color: var(--ink-2);
+    box-shadow: var(--pressed-sm), 0 0 0 1px rgba(245, 183, 0, 0.35);
   }
 
   .lang {
     display: flex;
-    border: 1px solid var(--line-2);
-    border-radius: 8px;
-    overflow: hidden;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--neu);
+    box-shadow: var(--pressed-sm);
   }
   .lang__item {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 48px;
-    height: 44px;
+    min-width: 44px;
+    height: 38px;
     padding: 0 10px;
+    border-radius: 9px;
     font-size: 0.9375rem;
     font-weight: 600;
     color: var(--ink);
@@ -218,12 +231,13 @@ const links = [
   }
   .lang__item:hover {
     color: var(--ink);
-    background: rgba(243, 238, 230, 0.08);
+    background: rgba(243, 238, 230, 0.06);
   }
   .lang__item--current {
     background: var(--gold-btn);
     color: var(--black);
     font-weight: 700;
+    box-shadow: var(--raised-sm);
   }
 
   .header__cta {
@@ -239,50 +253,58 @@ const links = [
     justify-content: center;
     width: 44px;
     height: 44px;
-    padding: 0;
-    border: 1px solid var(--line-2);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--ink);
-    cursor: pointer;
+    border: var(--neu-edge);
+    border-radius: 14px;
+    background: var(--neu);
+    box-shadow: var(--raised-sm);
+    color: var(--yellow);
   }
-  .menu-btn :global(.menu-btn__close) { display: none; }
-  .menu-btn[aria-expanded='true'] :global(.menu-btn__open) { display: none; }
-  .menu-btn[aria-expanded='true'] :global(.menu-btn__close) { display: block; }
-
-  .mobile-menu {
-    border-top: 1px solid var(--line);
-    background: var(--black);
-    max-height: calc(100dvh - var(--header-h));
-    overflow-y: auto;
+  .menu-btn:hover {
+    color: var(--yellow);
   }
-  .mobile-menu__links a {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--line);
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    text-decoration: none;
-  }
-  .mobile-menu__links a :global(svg) { color: var(--yellow); }
-  .mobile-menu__cta {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 20px 0 28px;
+  .menu-btn:active {
+    box-shadow: var(--pressed-sm);
   }
 
-  @media (min-width: 640px) {
-    .header__cta { display: inline-flex; }
+  /* Tablets and laptops: search bar and trial button instead of the menu button. */
+  @media (min-width: 760px) {
+    .search-pill,
+    .header__cta {
+      display: inline-flex;
+    }
+    .menu-btn {
+      display: none;
+    }
   }
-  @media (min-width: 1080px) {
-    .header__nav { display: block; }
-    .menu-btn { display: none; }
-    .mobile-menu { display: none !important; }
+  /* Very small phones (320px): tighten spacing so the header never spills sideways. */
+  @media (max-width: 359px) {
+    .header__inner {
+      gap: 8px;
+    }
+    .header__actions {
+      gap: 6px;
+    }
+    .brand__name {
+      font-size: 1.15rem;
+    }
+  }
+  /* Wide laptops: page links appear; the search bar shrinks to its icon and shortcut. */
+  @media (min-width: 1280px) {
+    .header__nav {
+      display: block;
+    }
+    .search-pill {
+      width: auto;
+      padding-right: 8px;
+    }
+    /* Hidden from view but still read out, so the button keeps its name. */
+    .search-pill__text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 </style>

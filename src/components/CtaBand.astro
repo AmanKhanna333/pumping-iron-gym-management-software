@@ -1,0 +1,98 @@
+---
+/** "Try it first" band at the end of each page, so no page is a dead end. */
+import Icon from './Icon.astro';
+import { gym } from '../data/gym';
+import { strings, fill, hoursLine, waLink, telLink, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang];
+---
+<section class="section cta-band grid-bg" aria-labelledby="cta-title">
+  <div class="container">
+    <div class="cta-band__panel steel reveal">
+      <div class="cta-band__text">
+        <p class="eyebrow">{s.cta.eyebrow}</p>
+        <h2 id="cta-title" class="h2 cta-band__title">
+          <span class="gold-text">{fill(s.cta.title, { fee: gym.trialDayFee })}</span>
+        </h2>
+        <p class="lead">{s.cta.text}</p>
+        <p class="cta-band__hours">
+          <Icon name="clock" size={18} />
+          <span>{hoursLine(lang)}</span>
+        </p>
+      </div>
+      <div class="cta-band__actions" data-hides-float>
+        <a class="btn btn--primary btn--lg" href={waLink(s.wa.trial)} target="_blank" rel="noopener" data-magnetic data-goatcounter-click="whatsapp-cta-band">
+          <Icon name="chat" />
+          <span>{fill(s.hero.ctaTrial, { fee: gym.trialDayFee })}</span>
+        </a>
+        <a class="btn btn--ghost btn--lg" href={telLink} data-magnetic data-goatcounter-click="call-cta-band">
+          <Icon name="phone" size={20} />
+          <span>{fill(s.hero.ctaCall, { phone: gym.phoneDisplay })}</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .cta-band {
+    background-color: var(--black);
+  }
+  .cta-band__panel {
+    display: grid;
+    gap: 24px;
+    padding: 32px 22px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .cta-band__panel::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 8px;
+    background: repeating-linear-gradient(-45deg, var(--yellow) 0 10px, var(--black) 10px 20px);
+  }
+  .cta-band__text {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .cta-band__title {
+    font-size: var(--step-4);
+  }
+  .cta-band__hours {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+  .cta-band__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  @media (min-width: 640px) {
+    .cta-band__actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+  @media (min-width: 1000px) {
+    .cta-band__panel {
+      grid-template-columns: 1.3fr auto;
+      align-items: center;
+      gap: 48px;
+      padding: 48px 44px;
+    }
+    .cta-band__actions {
+      flex-direction: column;
+    }
+  }
+</style>
