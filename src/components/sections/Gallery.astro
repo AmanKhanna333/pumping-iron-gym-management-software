@@ -1,0 +1,61 @@
+---
+import Photo from '../Photo.astro';
+import { photoNames } from '../../data/gym';
+import { strings, fill, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.gallery;
+---
+<section id="gallery" class="section gallery" aria-labelledby="gallery-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="gallery-title" class="h2">{s.title}</h2>
+    </div>
+    <ul role="list" class="gallery__grid">
+      {
+        photoNames.gallery.map((name, i) => (
+          <li class:list={['gallery__item', { 'gallery__item--wide': i === 0 }]}>
+            <Photo
+              name={name}
+              alt={fill(s.alt, { n: i + 1 })}
+              placeholder={all.ui.photoComing}
+              ratio={i === 0 ? '16 / 9' : '1 / 1'}
+              sizes={i === 0 ? '(min-width: 900px) 780px, 100vw' : '(min-width: 900px) 380px, 50vw'}
+              widths={i === 0 ? [640, 960, 1400] : [320, 480, 760]}
+            />
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<style>
+  .gallery__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .gallery__item--wide {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 900px) {
+    .gallery__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .gallery__item--wide {
+      grid-column: span 2;
+      grid-row: span 2;
+    }
+    .gallery__item--wide :global(.photo) {
+      aspect-ratio: auto !important;
+      height: 100%;
+    }
+  }
+</style>

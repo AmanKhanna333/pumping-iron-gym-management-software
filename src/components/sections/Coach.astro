@@ -1,0 +1,195 @@
+---
+import Icon from '../Icon.astro';
+import Photo from '../Photo.astro';
+import { photoNames } from '../../data/gym';
+import { strings, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.coach;
+---
+<section id="coach" class="section coach" aria-labelledby="coach-title">
+  <div class="container coach__grid">
+    <div class="coach__head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="coach-title" class="h2">{s.name}</h2>
+      <p class="coach__role">{s.role}</p>
+    </div>
+
+    <div class="coach__media">
+      <Photo
+        name={photoNames.coach}
+        alt={s.photoAlt}
+        placeholder={all.ui.photoComing}
+        ratio="4 / 5"
+        sizes="(min-width: 960px) 460px, 100vw"
+        widths={[400, 600, 900]}
+      />
+      <ul role="list" class="coach__stats">
+        {
+          s.stats.map((st) => (
+            <li>
+              <span class="coach__stat-value">{st.value}</span>
+              <span class="coach__stat-label">{st.label}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div class="coach__text">
+      <p class="coach__bio">{s.bio}</p>
+
+      <blockquote class="coach__quote">
+        <Icon name="quote" size={28} />
+        <p>{s.quote}</p>
+      </blockquote>
+
+      <h3 class="coach__subtitle">{s.achievementsTitle}</h3>
+      <ul role="list" class="coach__list">
+        {
+          s.achievements.map((a) => (
+            <li>
+              <Icon name="check" size={20} />
+              <span>{a}</span>
+            </li>
+          ))
+        }
+      </ul>
+
+      <p class="coach__values">{s.values}</p>
+      <p class="coach__note">{s.note}</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .coach__grid {
+    display: grid;
+    grid-template-areas: 'head' 'media' 'text';
+    gap: 24px;
+  }
+  .coach__head {
+    grid-area: head;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .coach__media {
+    grid-area: media;
+  }
+  .coach__text {
+    grid-area: text;
+  }
+  .coach__media {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .coach__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .coach__stats li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--black-2);
+  }
+  .coach__stat-value {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.375rem;
+    line-height: 1.15;
+    text-transform: uppercase;
+    color: var(--yellow);
+  }
+  .coach__stat-label {
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+  .coach__text {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .coach__role {
+    margin-top: -4px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .coach__bio {
+    font-size: 1.125rem;
+    color: var(--ink-2);
+    max-width: 60ch;
+  }
+  .coach__quote {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-block: 8px;
+    padding: 20px;
+    border-radius: var(--radius);
+    background: var(--yellow);
+    color: var(--black);
+  }
+  .coach__quote p {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  :lang(hi) .coach__quote p {
+    line-height: 1.45;
+  }
+  .coach__subtitle {
+    margin-top: 8px;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+  .coach__list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .coach__list li {
+    display: flex;
+    gap: 10px;
+    color: var(--ink-2);
+  }
+  .coach__list :global(svg) {
+    flex: none;
+    margin-top: 3px;
+    color: var(--yellow);
+  }
+  .coach__values {
+    margin-top: 8px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .coach__note {
+    color: var(--ink-2);
+  }
+
+  @media (min-width: 960px) {
+    .coach__grid {
+      grid-template-columns: 0.85fr 1fr;
+      grid-template-rows: auto 1fr;
+      grid-template-areas: 'media head' 'media text';
+      align-items: start;
+      column-gap: 64px;
+      row-gap: 16px;
+    }
+    .coach__media {
+      position: sticky;
+      top: calc(var(--header-h) + 24px);
+    }
+  }
+</style>

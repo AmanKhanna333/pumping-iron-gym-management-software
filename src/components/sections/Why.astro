@@ -1,0 +1,99 @@
+---
+import Icon from '../Icon.astro';
+import { strings, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].why;
+---
+<section class="section why" aria-labelledby="why-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="why-title" class="h2">{s.title}</h2>
+    </div>
+
+    <ul role="list" class="why__grid">
+      {
+        s.items.map((item) => (
+          <li class="why__item">
+            <span class="why__icon">
+              <Icon name={item.icon} size={24} />
+            </span>
+            <h3 class="why__title">{item.title}</h3>
+            <p>{item.text}</p>
+          </li>
+        ))
+      }
+    </ul>
+
+    <p class="why__safety">
+      <Icon name="shield" size={22} />
+      <span>{s.safety}</span>
+    </p>
+  </div>
+</section>
+
+<style>
+  .why {
+    border-top: 1px solid var(--line);
+  }
+  .why__grid {
+    display: grid;
+    gap: 12px;
+  }
+  .why__item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 22px 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--black-2);
+  }
+  .why__item p {
+    color: var(--ink-2);
+  }
+  .why__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: var(--yellow);
+    color: var(--black);
+  }
+  .why__title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .why__safety {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 24px;
+    color: var(--ink-2);
+  }
+  .why__safety :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--yellow);
+  }
+
+  @media (min-width: 640px) {
+    .why__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1080px) {
+    .why__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+  }
+</style>

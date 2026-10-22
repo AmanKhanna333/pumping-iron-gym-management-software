@@ -1,0 +1,132 @@
+---
+import Photo from '../Photo.astro';
+import { photoNames } from '../../data/gym';
+import { strings, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.floors;
+const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
+---
+<section id="floors" class="section section--dark2 floors" aria-labelledby="floors-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="floors-title" class="h2">{s.title}</h2>
+    </div>
+
+    <ol role="list" class="floors__grid">
+      {
+        s.items.map((f, i) => (
+          <li class="floor">
+            <Photo
+              name={photos[i]}
+              alt={f.photoAlt}
+              placeholder={all.ui.photoComing}
+              ratio="4 / 3"
+              sizes="(min-width: 1080px) 380px, (min-width: 700px) 50vw, 100vw"
+              widths={[400, 600, 800]}
+            />
+            <div class="floor__body">
+              <p class="floor__num" aria-hidden="true">
+                0{i + 1}
+              </p>
+              <p class="floor__level">{f.level}</p>
+              <h3 class="h3 floor__name">{f.name}</h3>
+              <p class="floor__text">{f.text}</p>
+              {f.soon && <p class="floor__soon">{f.soon}</p>}
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="floors__extras">
+      <p>{s.extras}</p>
+      <p>{s.comingSoon}</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .floors__grid {
+    display: grid;
+    gap: 16px;
+  }
+  .floor {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--black);
+    overflow: hidden;
+  }
+  .floor :global(.photo) {
+    border-radius: 0;
+  }
+  .floor__body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 20px 24px;
+  }
+  .floor__num {
+    position: absolute;
+    top: 14px;
+    right: 18px;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: 3rem;
+    line-height: 1;
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--yellow);
+  }
+  .floor__level {
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--yellow);
+  }
+  :lang(hi) .floor__level {
+    letter-spacing: 0.02em;
+  }
+  .floor__name {
+    font-size: 2rem;
+  }
+  .floor__text {
+    color: var(--ink-2);
+  }
+  .floor__soon {
+    align-self: flex-start;
+    margin-top: 6px;
+    padding: 4px 12px;
+    border: 1px dashed var(--yellow);
+    border-radius: 999px;
+    font-size: 0.875rem;
+    color: var(--ink);
+  }
+  .floors__extras {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 24px;
+    color: var(--ink-2);
+  }
+
+  @media (min-width: 700px) {
+    .floors__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1080px) {
+    .floors__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+  }
+</style>

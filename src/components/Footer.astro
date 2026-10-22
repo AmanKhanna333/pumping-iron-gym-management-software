@@ -1,0 +1,161 @@
+---
+import Icon from './Icon.astro';
+import { gym } from '../data/gym';
+import { strings, fill, hoursLine, telLink, waLink, directionsLink, vars, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+  alternates: { en: string; hi: string };
+}
+const { lang, alternates } = Astro.props;
+const s = strings[lang];
+const other: Lang = lang === 'en' ? 'hi' : 'en';
+const a = gym.address;
+const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
+---
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer__grid">
+      <div class="footer__brand">
+        <p class="footer__name">PUMPING IRON GYM</p>
+        <p class="footer__tagline">{s.hero.line1} {s.hero.line2}</p>
+      </div>
+
+      <ul role="list" class="footer__list">
+        <li>
+          <Icon name="pin" size={18} />
+          <a href={directionsLink} target="_blank" rel="noopener">{addressLine}</a>
+        </li>
+        <li>
+          <Icon name="phone" size={18} />
+          <a href={telLink}>{gym.phoneDisplay}</a>
+          <span aria-hidden="true">·</span>
+          <a href={waLink(s.wa.general)} target="_blank" rel="noopener">{s.ui.whatsapp}</a>
+        </li>
+        <li>
+          <Icon name="clock" size={18} />
+          <span>{hoursLine(lang)}</span>
+        </li>
+        {
+          gym.links.instagram && (
+            <li>
+              <Icon name="camera" size={18} />
+              <a href={gym.links.instagram} target="_blank" rel="noopener">
+                {s.contact.instagram}
+              </a>
+            </li>
+          )
+        }
+        {
+          gym.links.youtube && (
+            <li>
+              <Icon name="play" size={18} />
+              <a href={gym.links.youtube} target="_blank" rel="noopener">
+                {s.contact.youtube}
+              </a>
+            </li>
+          )
+        }
+      </ul>
+
+      <ul role="list" class="footer__notes">
+        <li>{s.footer.health}</li>
+        <li>{s.footer.privacy}</li>
+        <li>{s.footer.rules}</li>
+      </ul>
+    </div>
+
+    <div class="footer__bottom">
+      <p>{fill(s.footer.rights, vars(lang))}</p>
+      <div class="footer__links">
+        <a href={alternates[other]} hreflang={other} lang={other} data-lang-switch={other}>{s.ui.switchTo}</a>
+        <a href="#main">
+          {s.ui.backToTop}
+          <Icon name="arrowUp" size={16} />
+        </a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    padding-block: 48px 104px;
+    border-top: 1px solid var(--line);
+    background: #0b0b0b;
+    color: var(--ink-3);
+    font-size: 0.9375rem;
+  }
+  .footer__grid {
+    display: grid;
+    gap: 28px;
+  }
+  .footer__name {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: 1.5rem;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+  }
+  .footer__tagline {
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .footer__list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .footer__list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .footer__list :global(svg) {
+    color: var(--yellow);
+    flex: none;
+  }
+  .footer__list a {
+    color: var(--ink);
+  }
+  .footer__notes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  .footer__bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+  .footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
+  .footer__links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    color: var(--ink);
+  }
+
+  @media (min-width: 900px) {
+    .footer__grid {
+      grid-template-columns: 1fr 1.4fr 1.4fr;
+      gap: 40px;
+    }
+    .site-footer {
+      padding-bottom: 48px;
+    }
+  }
+</style>

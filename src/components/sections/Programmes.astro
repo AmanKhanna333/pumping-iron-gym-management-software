@@ -1,0 +1,105 @@
+---
+import Icon from '../Icon.astro';
+import { strings, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].programmes;
+---
+<section id="programmes" class="section section--paper2 programmes" aria-labelledby="programmes-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="programmes-title" class="h2">{s.title}</h2>
+    </div>
+
+    <ul role="list" class="programmes__grid">
+      {
+        s.items.map((p) => (
+          <li class="programme">
+            <span class="programme__icon">
+              <Icon name={p.icon} size={24} />
+            </span>
+            <h3 class="programme__title">{p.title}</h3>
+            <p>{p.text}</p>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="programmes__soon">
+      <p class="programmes__soon-label">{s.comingSoonLabel}</p>
+      <ul class="chips">
+        {s.comingSoon.map((c) => <li class="chip">{c}</li>)}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+  .programmes__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .programme {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px 16px;
+    border: 1px solid var(--card-line);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .programme p {
+    color: var(--text-2);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+  .programme__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: var(--black);
+    color: var(--yellow);
+  }
+  .programme__title {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .programmes__soon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-top: 24px;
+  }
+  .programmes__soon-label {
+    font-weight: 700;
+  }
+
+  @media (min-width: 900px) {
+    .programmes__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .programme {
+      padding: 22px 20px;
+    }
+    .programme__title {
+      font-size: 1.1875rem;
+    }
+  }
+  @media (max-width: 359px) {
+    .programmes__grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

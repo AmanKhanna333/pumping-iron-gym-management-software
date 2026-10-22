@@ -1,0 +1,281 @@
+---
+import Icon from './Icon.astro';
+import { Image } from 'astro:assets';
+import { findLogo } from '../lib/photos';
+import { gym } from '../data/gym';
+import { strings, homePath, waLink, telLink, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+  alternates: { en: string; hi: string };
+}
+const { lang, alternates } = Astro.props;
+const s = strings[lang];
+const home = homePath(lang);
+const logo = findLogo();
+const other: Lang = lang === 'en' ? 'hi' : 'en';
+
+const links = [
+  { href: `${home}#plans`, label: s.nav.plans },
+  { href: `${home}#floors`, label: s.nav.floors },
+  { href: `${home}#coach`, label: s.nav.coach },
+  { href: `${home}#timings`, label: s.nav.timings },
+  { href: `${home}#faq`, label: s.nav.faq },
+  { href: `${home}#contact`, label: s.nav.contact },
+];
+---
+<header class="site-header" data-header>
+  <div class="container header__inner">
+    <a class="brand" href={home}>
+      {
+        logo ? (
+          <Image src={logo} alt={gym.name} height={44} class="brand__logo" loading="eager" />
+        ) : (
+          <span class="brand__word">
+            <span class="brand__name">PUMPING IRON</span>
+            <span class="brand__sub">GYM</span>
+          </span>
+        )
+      }
+    </a>
+
+    <nav class="header__nav" aria-label={s.ui.mainNav}>
+      <ul role="list">
+        {links.map((l) => (
+          <li>
+            <a href={l.href}>{l.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
+    <div class="header__actions">
+      <nav class="lang" aria-label={s.ui.language}>
+        <span class="lang__item lang__item--current" aria-current="true">{lang === 'en' ? 'EN' : 'हिंदी'}</span>
+        <a
+          class="lang__item"
+          href={alternates[other]}
+          hreflang={other}
+          lang={other}
+          data-lang-switch={other}
+          title={s.ui.switchTo}
+        >
+          {other === 'en' ? 'EN' : 'हिंदी'}
+        </a>
+      </nav>
+      <a
+        class="btn btn--primary header__cta"
+        href={waLink(s.wa.trial)}
+        target="_blank"
+        rel="noopener"
+        data-goatcounter-click="whatsapp-header"
+      >
+        {s.ui.bookTrial}
+      </a>
+      <button
+        class="menu-btn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+        aria-label={s.ui.menuOpen}
+        data-menu-button
+      >
+        <Icon name="menu" class="menu-btn__open" />
+        <Icon name="close" class="menu-btn__close" />
+      </button>
+    </div>
+  </div>
+
+  <div id="mobile-menu" class="mobile-menu" hidden data-menu>
+    <div class="container">
+      <ul role="list" class="mobile-menu__links">
+        {links.map((l) => (
+          <li>
+            <a href={l.href} data-menu-link>
+              <span>{l.label}</span>
+              <Icon name="arrowRight" size={20} />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div class="mobile-menu__cta">
+        <a class="btn btn--primary btn--lg btn--block" href={waLink(s.wa.trial)} target="_blank" rel="noopener">
+          <Icon name="chat" />
+          {s.ui.bookTrial}
+        </a>
+        <a class="btn btn--ghost btn--lg btn--block" href={telLink}>
+          <Icon name="phone" size={20} />
+          {s.ui.call} {gym.phoneDisplay}
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(17, 17, 17, 0.94);
+    border-bottom: 1px solid var(--line);
+  }
+  @supports (backdrop-filter: blur(8px)) {
+    .site-header {
+      background: rgba(17, 17, 17, 0.82);
+      backdrop-filter: blur(10px);
+    }
+  }
+  .header__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: var(--header-h);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    color: var(--ink);
+    text-decoration: none;
+    flex: none;
+  }
+  .brand:hover { color: var(--ink); }
+  .brand__word {
+    display: flex;
+    flex-direction: column;
+    line-height: 1;
+  }
+  .brand__name {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: 1.3rem;
+    letter-spacing: 0.05em;
+  }
+  .brand__sub {
+    margin-top: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.3em;
+    color: var(--ink-3);
+  }
+  .brand__logo {
+    height: 44px;
+    width: auto;
+  }
+
+  .header__nav {
+    display: none;
+  }
+  .header__nav ul {
+    display: flex;
+    gap: 4px;
+  }
+  .header__nav a {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .header__nav a:hover {
+    color: var(--ink);
+    background: rgba(243, 238, 230, 0.06);
+  }
+
+  .header__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .lang {
+    display: flex;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .lang__item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    height: 44px;
+    padding: 0 10px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .lang__item:hover {
+    color: var(--ink);
+    background: rgba(243, 238, 230, 0.08);
+  }
+  .lang__item--current {
+    background: var(--yellow);
+    color: var(--black);
+    font-weight: 700;
+  }
+
+  .header__cta {
+    display: none;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 1rem;
+  }
+
+  .menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .menu-btn :global(.menu-btn__close) { display: none; }
+  .menu-btn[aria-expanded='true'] :global(.menu-btn__open) { display: none; }
+  .menu-btn[aria-expanded='true'] :global(.menu-btn__close) { display: block; }
+
+  .mobile-menu {
+    border-top: 1px solid var(--line);
+    background: var(--black);
+    max-height: calc(100dvh - var(--header-h));
+    overflow-y: auto;
+  }
+  .mobile-menu__links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .mobile-menu__links a :global(svg) { color: var(--yellow); }
+  .mobile-menu__cta {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px 0 28px;
+  }
+
+  @media (min-width: 640px) {
+    .header__cta { display: inline-flex; }
+  }
+  @media (min-width: 1080px) {
+    .header__nav { display: block; }
+    .menu-btn { display: none; }
+    .mobile-menu { display: none !important; }
+  }
+</style>

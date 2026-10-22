@@ -1,0 +1,298 @@
+---
+import Icon from '../Icon.astro';
+import { Image } from 'astro:assets';
+import { gym } from '../../data/gym';
+import { findUpiQr } from '../../lib/photos';
+import { strings, fill, hoursLine, waLink, telLink, upiLink, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.contact;
+const qr = findUpiQr();
+---
+<section id="contact" class="section section--dark2 contact" aria-labelledby="contact-title">
+  <div class="container contact__grid">
+    <div class="contact__info">
+      <div class="section-head">
+        <p class="eyebrow">{s.eyebrow}</p>
+        <h2 id="contact-title" class="h2">{s.title}</h2>
+        <p class="lead">{s.text}</p>
+      </div>
+
+      <div class="contact__buttons" data-hides-float>
+        <a class="btn btn--primary btn--lg" href={waLink(all.wa.trial)} target="_blank" rel="noopener" data-goatcounter-click="whatsapp-contact">
+          <Icon name="chat" />
+          {fill(all.hero.ctaTrial, { fee: gym.trialDayFee })}
+        </a>
+        <a class="btn btn--ghost btn--lg" href={telLink} data-goatcounter-click="call-contact">
+          <Icon name="phone" size={20} />
+          {fill(all.hero.ctaCall, { phone: gym.phoneDisplay })}
+        </a>
+      </div>
+
+      <p class="contact__hours">
+        <Icon name="clock" size={18} />
+        <span>{hoursLine(lang)}</span>
+      </p>
+
+      {
+        (gym.links.instagram || gym.links.youtube) && (
+          <div class="contact__social">
+            <p class="contact__social-label">{all.ui.socials}</p>
+            <div class="contact__social-links">
+              {gym.links.instagram && (
+                <a class="btn btn--ghost" href={gym.links.instagram} target="_blank" rel="noopener">
+                  <Icon name="camera" size={20} />
+                  {s.instagram}
+                </a>
+              )}
+              {gym.links.youtube && (
+                <a class="btn btn--ghost" href={gym.links.youtube} target="_blank" rel="noopener">
+                  <Icon name="play" size={20} />
+                  {s.youtube}
+                </a>
+              )}
+            </div>
+          </div>
+        )
+      }
+
+      <div class="pay">
+        <h3 class="pay__title">{s.payTitle}</h3>
+        {
+          qr || upiLink ? (
+            <div class="pay__body">
+              {qr && <Image src={qr} alt={s.qrAlt} width={180} class="pay__qr" />}
+              <div class="pay__text">
+                <p>{s.payText}</p>
+                {gym.upi.id && <p class="pay__id">UPI: {gym.upi.id}</p>}
+                {upiLink && (
+                  <a class="btn btn--primary" href={upiLink}>
+                    <Icon name="qr" size={20} />
+                    {s.payButton}
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p class="pay__fallback">{s.payFallback}</p>
+          )
+        }
+      </div>
+    </div>
+
+    <form class="enquiry" data-enquiry-form novalidate action={waLink(all.wa.general)} method="get" target="_blank">
+      <h3 class="enquiry__title">{s.formTitle}</h3>
+
+      <div class="field">
+        <label for="enquiry-name">{s.name}</label>
+        <input id="enquiry-name" name="name" type="text" autocomplete="name" required maxlength="60" />
+      </div>
+      <div class="field">
+        <label for="enquiry-phone">{s.phone}</label>
+        <input
+          id="enquiry-phone"
+          name="phone"
+          type="tel"
+          inputmode="numeric"
+          autocomplete="tel-national"
+          required
+          maxlength="16"
+          placeholder="98XXXXXXXX"
+        />
+      </div>
+      <div class="field">
+        <label for="enquiry-goal">{s.goal}</label>
+        <select id="enquiry-goal" name="goal">
+          {s.goals.map((g) => <option value={g}>{g}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="enquiry-time">{s.time}</label>
+        <select id="enquiry-time" name="time">
+          {s.times.map((t) => <option value={t}>{t}</option>)}
+        </select>
+      </div>
+
+      <p class="enquiry__error" role="alert" data-form-error hidden></p>
+
+      <button class="btn btn--primary btn--lg btn--block" type="submit" data-goatcounter-click="enquiry-form">
+        <Icon name="chat" />
+        {s.submit}
+      </button>
+      <p class="enquiry__note">{s.formNote}</p>
+    </form>
+  </div>
+</section>
+
+<style>
+  .contact__grid {
+    display: grid;
+    gap: 40px;
+  }
+  .contact__info {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .contact__info .section-head {
+    margin-bottom: 4px;
+  }
+  .contact__buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .contact__hours {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-2);
+  }
+  .contact__social {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .contact__social-label {
+    font-weight: 700;
+  }
+  .contact__social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .pay {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--black);
+  }
+  .pay__title {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+  .pay__body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .pay__qr {
+    width: 180px;
+    height: auto;
+    border-radius: 8px;
+    background: #fff;
+    padding: 8px;
+  }
+  .pay__text {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1 1 200px;
+    color: var(--ink-2);
+  }
+  .pay__text .btn {
+    align-self: flex-start;
+  }
+  .pay__id {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .pay__fallback {
+    color: var(--ink-2);
+  }
+
+  .enquiry {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--black-3);
+  }
+  .enquiry__title {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field label {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .field input,
+  .field select {
+    width: 100%;
+    min-height: 52px;
+    padding: 0 14px;
+    border: 1.5px solid var(--line-2);
+    border-radius: 10px;
+    background: var(--black);
+    color: var(--ink);
+    font: inherit;
+    font-size: 1.0625rem;
+  }
+  .field select {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+      linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+    background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    padding-right: 40px;
+  }
+  .field input::placeholder {
+    color: #8a8a8a;
+  }
+  .field input:focus,
+  .field select:focus {
+    border-color: var(--yellow);
+    outline: none;
+  }
+  .field input[aria-invalid='true'] {
+    border-color: #ff8a80;
+  }
+  .enquiry__error {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255, 138, 128, 0.12);
+    color: #ffb4ab;
+    font-weight: 600;
+  }
+  .enquiry__note {
+    font-size: 0.875rem;
+    color: var(--ink-3);
+  }
+
+  @media (min-width: 640px) {
+    .contact__buttons {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+  @media (min-width: 960px) {
+    .contact__grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 64px;
+      align-items: start;
+    }
+    .enquiry {
+      padding: 32px 28px;
+    }
+  }
+</style>

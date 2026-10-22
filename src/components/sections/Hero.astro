@@ -1,0 +1,148 @@
+---
+import Icon from '../Icon.astro';
+import Photo from '../Photo.astro';
+import { gym, photoNames } from '../../data/gym';
+import { strings, fill, hoursLine, waLink, telLink, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang];
+---
+<section class="hero" aria-labelledby="hero-title">
+  <div class="container hero__grid">
+    <Photo
+      class="hero__photo"
+      name={photoNames.hero}
+      alt={s.hero.photoAlt}
+      placeholder={s.ui.photoComing}
+      ratio="4 / 3"
+      sizes="(min-width: 960px) 560px, 100vw"
+      widths={[480, 720, 960, 1280]}
+      eager
+    />
+
+    <div class="hero__text">
+      <p class="eyebrow">{s.hero.eyebrow}</p>
+      <h1 id="hero-title" class="h1 hero__title">
+        <span>{s.hero.line1}</span>
+        <span>{s.hero.line2}</span>
+      </h1>
+      <p class="hero__lead">{s.hero.text}</p>
+
+      <div class="hero__ctas" data-hides-float>
+        <a
+          class="btn btn--primary btn--lg"
+          href={waLink(s.wa.trial)}
+          target="_blank"
+          rel="noopener"
+          data-goatcounter-click="whatsapp-hero"
+        >
+          <Icon name="chat" />
+          {fill(s.hero.ctaTrial, { fee: gym.trialDayFee })}
+        </a>
+        <a class="btn btn--ghost btn--lg" href={telLink} data-goatcounter-click="call-hero">
+          <Icon name="phone" size={20} />
+          {fill(s.hero.ctaCall, { phone: gym.phoneDisplay })}
+        </a>
+      </div>
+
+      <div class="hero__meta">
+        <p class="status" data-open-status hidden>
+          <span class="status__dot" aria-hidden="true"></span>
+          <span data-open-status-text></span>
+        </p>
+        <p class="hero__hours">
+          <Icon name="clock" size={18} />
+          <span>{hoursLine(lang)}</span>
+        </p>
+      </div>
+
+      <ul class="chips hero__badges" aria-label={s.hero.badgesLabel}>
+        {s.hero.badges.map((b) => <li class="chip">{b}</li>)}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero {
+    padding-block: 20px 56px;
+  }
+  .hero__grid {
+    display: grid;
+    gap: 24px;
+  }
+  .hero__text {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .hero__title {
+    display: flex;
+    flex-direction: column;
+    font-size: clamp(3.4rem, 2.2rem + 6vw, 6rem);
+    line-height: 0.95;
+  }
+  .hero__title span:last-child {
+    color: var(--yellow);
+  }
+  :lang(hi) .hero__title {
+    font-size: clamp(2.6rem, 1.8rem + 4.5vw, 4.5rem);
+    line-height: 1.2;
+  }
+  .hero__lead {
+    font-size: 1.1875rem;
+    line-height: 1.5;
+    color: var(--ink-2);
+    max-width: 40ch;
+  }
+  .hero__ctas {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .hero__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hero__hours {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+  .hero__hours :global(svg) {
+    flex: none;
+  }
+  .hero__badges {
+    margin-top: 4px;
+  }
+
+  @media (min-width: 640px) {
+    .hero__ctas {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+  @media (min-width: 960px) {
+    .hero {
+      padding-block: 56px 96px;
+    }
+    .hero__grid {
+      grid-template-columns: 1.05fr 1fr;
+      align-items: center;
+      gap: 56px;
+    }
+    .hero__text {
+      order: -1;
+    }
+    .hero__photo {
+      aspect-ratio: 4 / 5 !important;
+    }
+  }
+</style>

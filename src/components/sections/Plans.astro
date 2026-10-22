@@ -1,0 +1,237 @@
+---
+import Icon from '../Icon.astro';
+import { gym } from '../../data/gym';
+import { strings, fill, planRows, waLink, vars, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const all = strings[lang];
+const s = all.plans;
+const v = vars(lang);
+const rows = planRows(lang);
+---
+<section id="plans" class="section section--paper plans" aria-labelledby="plans-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="plans-title" class="h2">{s.title}</h2>
+      <p class="lead">{fill(s.text, v)}</p>
+    </div>
+
+    <ul role="list" class="plans__grid">
+      {
+        rows.map((p) => (
+          <li class:list={['plan', { 'plan--best': p.bestValue }]}>
+            {p.bestValue && <p class="plan__badge">{s.bestValue}</p>}
+            <div class="plan__top">
+              <h3 class="plan__name">{p.name}</h3>
+              <p class="plan__price">
+                <span class="plan__currency">₹</span>
+                {p.price}
+              </p>
+            </div>
+            <p class="plan__sub">{p.sub}</p>
+            <a
+              class="plan__choose"
+              href={waLink(fill(all.wa.plan, { plan: p.name }))}
+              target="_blank"
+              rel="noopener"
+              data-goatcounter-click={`whatsapp-plan-${p.id}`}
+            >
+              {fill(s.choose, { plan: p.name })}
+              <Icon name="arrowRight" size={18} />
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="plans__more">
+      <div class="pt">
+        <h3 class="pt__title">{s.ptTitle}</h3>
+        <p>{s.ptText}</p>
+        <a
+          class="btn btn--outline"
+          href={waLink(all.wa.pt)}
+          target="_blank"
+          rel="noopener"
+          data-goatcounter-click="whatsapp-pt"
+        >
+          {s.ptCta}
+        </a>
+      </div>
+
+      <div class="plans__notes">
+        <p>
+          {fill(s.trial, { fee: gym.trialDayFee })}{' '}
+          <a href={waLink(all.wa.trial)} target="_blank" rel="noopener" data-goatcounter-click="whatsapp-trial-plans">
+            {s.trialLink}
+          </a>
+        </p>
+        <p>{s.pay}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .plans__grid {
+    display: grid;
+    gap: 10px;
+  }
+  .plan {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px;
+    border: 1px solid var(--card-line);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .plan__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .plan__name {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+  .plan__price {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: 2rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .plan__currency {
+    font-size: 0.7em;
+    margin-right: 1px;
+  }
+  .plan__sub {
+    color: var(--text-2);
+    font-size: 0.9375rem;
+  }
+  .plan__choose {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    min-height: 44px;
+    margin-top: 2px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .section--paper .plan__choose {
+    color: var(--text);
+  }
+  .plan__choose:hover {
+    text-decoration: underline;
+  }
+
+  .plan--best {
+    --focus: var(--yellow);
+    border: 2px solid var(--yellow);
+    background: var(--black);
+    color: var(--ink);
+  }
+  .plan--best .plan__sub {
+    color: var(--ink-2);
+  }
+  .plan--best .plan__price {
+    color: var(--yellow);
+  }
+  .section--paper .plan--best .plan__choose {
+    color: var(--yellow);
+  }
+  .plan--best {
+    margin-top: 8px;
+  }
+  .plan__badge {
+    position: absolute;
+    top: -13px;
+    left: 16px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--yellow);
+    color: var(--black);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .plans__more {
+    display: grid;
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .pt {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px 18px;
+    border: 1px solid var(--card-line);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .pt p {
+    color: var(--text-2);
+  }
+  .pt .btn {
+    align-self: stretch;
+  }
+  .pt__title {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+  .plans__notes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text-2);
+    align-self: center;
+  }
+
+  @media (min-width: 700px) {
+    .plans__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pt .btn {
+      align-self: flex-start;
+    }
+  }
+  @media (min-width: 1080px) {
+    .plans__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .plan {
+      padding: 24px 22px;
+      gap: 10px;
+    }
+    .plan--best {
+      margin-top: 0;
+    }
+    .plan__top {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .plan__price {
+      font-size: 2.75rem;
+    }
+    .plan__choose {
+      margin-top: auto;
+    }
+    .plans__more {
+      grid-template-columns: 1.2fr 1fr;
+      gap: 32px;
+      margin-top: 24px;
+    }
+  }
+</style>

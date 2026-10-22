@@ -1,0 +1,137 @@
+---
+import Icon from '../Icon.astro';
+import { gym } from '../../data/gym';
+import { strings, directionsLink, mapEmbedSrc, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].location;
+const a = gym.address;
+const addressLines = [a.street, [a.town, a.region, a.postalCode].filter(Boolean).join(', ')];
+---
+<section id="location" class="section location" aria-labelledby="location-title">
+  <div class="container location__grid">
+    <div class="location__text">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="location-title" class="h2">{s.title}</h2>
+      <address class="location__address">
+        <Icon name="pin" size={22} />
+        <span>
+          <strong>{gym.name}</strong>
+          {addressLines.map((l) => <span class="location__line">{l}</span>)}
+        </span>
+      </address>
+      <a class="btn btn--primary btn--lg" href={directionsLink} target="_blank" rel="noopener" data-goatcounter-click="directions">
+        <Icon name="pin" />
+        {s.directions}
+      </a>
+
+      <div class="location__near">
+        <p class="location__near-label">{s.closeTo}</p>
+        <ul class="chips">
+          {s.nearby.map((n) => <li class="chip">{n}</li>)}
+        </ul>
+      </div>
+      <p class="location__parking">
+        <Icon name="car" size={20} />
+        <span>{s.parking}</span>
+      </p>
+    </div>
+
+    <div class="location__map">
+      <iframe
+        src={mapEmbedSrc}
+        title={s.mapTitle}
+        loading="lazy"
+        referrerpolicy="no-referrer-when-downgrade"
+        allowfullscreen></iframe>
+    </div>
+  </div>
+</section>
+
+<style>
+  .location {
+    border-top: 1px solid var(--line);
+  }
+  .location__grid {
+    display: grid;
+    gap: 28px;
+  }
+  .location__map {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--black-2);
+    aspect-ratio: 4 / 3;
+  }
+  .location__map iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    filter: grayscale(0.35) contrast(1.05);
+  }
+  .location__text {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .location__address {
+    display: flex;
+    gap: 10px;
+    font-style: normal;
+    font-size: 1.125rem;
+    color: var(--ink-2);
+  }
+  .location__address strong {
+    display: block;
+    color: var(--ink);
+  }
+  .location__line {
+    display: block;
+  }
+  .location__address :global(svg) {
+    flex: none;
+    margin-top: 3px;
+    color: var(--yellow);
+  }
+  .location__text .btn {
+    align-self: flex-start;
+  }
+  .location__near {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .location__near-label {
+    font-weight: 700;
+  }
+  .location__parking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-2);
+  }
+  .location__parking :global(svg) {
+    color: var(--yellow);
+  }
+
+  @media (max-width: 639px) {
+    .location__text .btn {
+      align-self: stretch;
+    }
+  }
+  @media (min-width: 960px) {
+    .location__grid {
+      grid-template-columns: 1.2fr 1fr;
+      gap: 56px;
+      align-items: center;
+    }
+    .location__map {
+      order: -1;
+      aspect-ratio: 5 / 4;
+    }
+  }
+</style>

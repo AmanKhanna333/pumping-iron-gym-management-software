@@ -1,0 +1,144 @@
+---
+// Only the Latin and Devanagari letter sets; the browser downloads a file only when the page uses it.
+import '@fontsource/oswald/latin-600.css';
+import '@fontsource/oswald/latin-700.css';
+import '@fontsource/mukta/latin-400.css';
+import '@fontsource/mukta/latin-500.css';
+import '@fontsource/mukta/latin-600.css';
+import '@fontsource/mukta/latin-700.css';
+import '@fontsource/mukta/devanagari-400.css';
+import '@fontsource/mukta/devanagari-500.css';
+import '@fontsource/mukta/devanagari-600.css';
+import '@fontsource/mukta/devanagari-700.css';
+import '../styles/global.css';
+
+import SeoHead from '../components/SeoHead.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import OfferBanner from '../components/OfferBanner.astro';
+import Icon from '../components/Icon.astro';
+import { gym } from '../data/gym';
+import { strings, waLink, clock, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description: string;
+  /** Path of the matching page in each language, for the language switch and Google. */
+  alternates: { en: string; hi: string };
+  noindex?: boolean;
+}
+const { lang, title, description, alternates, noindex = false } = Astro.props;
+const s = strings[lang];
+
+/* Data the small scripts below need in the browser. */
+const slot = (x: { open: string; close: string }) => ({
+  open: x.open,
+  close: x.close,
+  openLabel: clock(x.open, lang),
+  closeLabel: clock(x.close, lang),
+});
+const siteData = {
+  lang,
+  phoneIntl: gym.phoneIntl,
+  hours: {
+    mondayToSaturday: gym.hours.mondayToSaturday.map(slot),
+    sunday: gym.hours.sunday.map(slot),
+  },
+  t: {
+    openNow: s.time.openNow,
+    closedOpensToday: s.time.closedOpensToday,
+    closedOpensTomorrow: s.time.closedOpensTomorrow,
+    form: s.wa.form,
+    errName: s.contact.errName,
+    errPhone: s.contact.errPhone,
+    menuOpen: s.ui.menuOpen,
+    menuClose: s.ui.menuClose,
+  },
+};
+---
+<!doctype html>
+<html lang={lang} dir="ltr">
+  <head>
+    <SeoHead lang={lang} title={title} description={description} alternates={alternates} noindex={noindex} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">{s.ui.skip}</a>
+    <OfferBanner lang={lang} />
+    <Header lang={lang} alternates={alternates} />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer lang={lang} alternates={alternates} />
+
+    <aside aria-label={s.ui.whatsapp}>
+    <a
+      class="float-wa"
+      data-float-wa
+      href={waLink(s.wa.general)}
+      target="_blank"
+      rel="noopener"
+      data-goatcounter-click="whatsapp-floating"
+    >
+      <Icon name="chat" size={22} />
+      <span>{s.ui.whatsapp}</span>
+    </a>
+    </aside>
+
+    <script type="application/json" id="site-data" set:html={JSON.stringify(siteData)} />
+
+    {
+      gym.analytics.goatcounterCode && (
+        <script
+          is:inline
+          async
+          data-goatcounter={`https://${gym.analytics.goatcounterCode}.goatcounter.com/count`}
+          src="https://gc.zgo.at/count.js"
+        />
+      )
+    }
+
+    <script>
+      import { initSite } from '../scripts/site';
+      initSite();
+    </script>
+  </body>
+</html>
+
+<style>
+  main:focus {
+    outline: none;
+  }
+  .float-wa {
+    position: fixed;
+    right: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--yellow);
+    color: var(--black);
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    transition: background-color 0.15s ease, opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0s;
+  }
+  .float-wa.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+  .float-wa:hover {
+    background: var(--yellow-2);
+    color: var(--black);
+  }
+  .float-wa:focus-visible {
+    outline-color: var(--ink);
+  }
+</style>

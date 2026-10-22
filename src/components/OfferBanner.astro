@@ -1,0 +1,52 @@
+---
+/** Shown only when gym.offer is enabled. Hides itself in the browser after the end date. */
+import { strings, offerFor, waLink, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang];
+const offer = offerFor(lang);
+---
+{
+  offer && (
+    <aside class="offer" data-offer-end={offer.end} data-offer-start={offer.start} aria-label={s.offer.label}>
+      <div class="container offer__inner">
+        <p>
+          <strong>{s.offer.label}:</strong> {offer.text} <span class="offer__until">({offer.until})</span>
+        </p>
+        <a href={waLink(offer.text)} target="_blank" rel="noopener" data-goatcounter-click="whatsapp-offer">
+          {s.offer.cta}
+        </a>
+      </div>
+    </aside>
+  )
+}
+
+<style>
+  .offer {
+    background: var(--yellow);
+    color: var(--black);
+    font-size: 0.9375rem;
+  }
+  .offer__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 14px;
+    padding-block: 10px;
+    text-align: center;
+  }
+  .offer a {
+    color: var(--black);
+    font-weight: 700;
+  }
+  .offer__until {
+    white-space: nowrap;
+  }
+  .offer :focus-visible {
+    outline-color: var(--black);
+  }
+</style>

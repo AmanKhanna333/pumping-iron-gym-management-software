@@ -1,0 +1,49 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { strings } from '../lib/site';
+
+const en = strings.en.notFound;
+const hi = strings.hi.notFound;
+---
+<Layout lang="en" title={`${en.title} | Pumping Iron Gym`} description={en.text} alternates={{ en: '/', hi: '/hi/' }} noindex>
+  <section class="section not-found">
+    <div class="container not-found__inner">
+      <p class="not-found__code" aria-hidden="true">404</p>
+      <h1 class="h2">{en.title}</h1>
+      <p class="lead">{en.text}</p>
+      <p class="lead" lang="hi">{hi.text}</p>
+      <div class="not-found__links">
+        <a class="btn btn--primary btn--lg" href="/">
+          <Icon name="arrowRight" />
+          {en.cta}
+        </a>
+        <a class="btn btn--ghost btn--lg" href="/hi/" lang="hi">{hi.cta}</a>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .not-found__inner {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 50vh;
+    justify-content: center;
+  }
+  .not-found__code {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: clamp(5rem, 3rem + 10vw, 9rem);
+    line-height: 1;
+    color: transparent;
+    -webkit-text-stroke: 2px var(--yellow);
+  }
+  .not-found__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 8px;
+  }
+</style>

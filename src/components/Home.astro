@@ -1,0 +1,43 @@
+---
+/** The one-page site. Rendered twice: English at / and Hindi at /hi/. */
+import Layout from '../layouts/Layout.astro';
+import Hero from './sections/Hero.astro';
+import Why from './sections/Why.astro';
+import Floors from './sections/Floors.astro';
+import Plans from './sections/Plans.astro';
+import Programmes from './sections/Programmes.astro';
+import Coach from './sections/Coach.astro';
+import Visit from './sections/Visit.astro';
+import Gallery from './sections/Gallery.astro';
+import Reviews from './sections/Reviews.astro';
+import Faq from './sections/Faq.astro';
+import Location from './sections/Location.astro';
+import Contact from './sections/Contact.astro';
+import { strings, fill, vars, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang];
+const v = vars(lang);
+---
+<Layout
+  lang={lang}
+  title={fill(s.meta.title, v)}
+  description={fill(s.meta.description, v)}
+  alternates={{ en: '/', hi: '/hi/' }}
+>
+  <Hero lang={lang} />
+  <Why lang={lang} />
+  <Floors lang={lang} />
+  <Plans lang={lang} />
+  <Programmes lang={lang} />
+  <Coach lang={lang} />
+  <Visit lang={lang} />
+  <Gallery lang={lang} />
+  <Reviews lang={lang} />
+  <Faq lang={lang} />
+  <Location lang={lang} />
+  <Contact lang={lang} />
+</Layout>

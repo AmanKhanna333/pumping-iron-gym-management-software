@@ -1,0 +1,110 @@
+---
+/** Everything Google, WhatsApp and browsers read from the <head>. */
+import { gym } from '../data/gym';
+import { strings, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description: string;
+  alternates: { en: string; hi: string };
+  noindex?: boolean;
+}
+const { lang, title, description, alternates, noindex } = Astro.props;
+const s = strings[lang];
+const site = Astro.site ?? new URL(gym.site);
+const abs = (path: string) => new URL(path, site).href;
+const canonical = abs(alternates[lang]);
+const ogImage = abs(lang === 'hi' ? '/og-image-hi.png' : '/og-image.png');
+
+const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const sameAs = [gym.links.instagram, gym.links.youtube].filter(Boolean);
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'ExerciseGym',
+  '@id': `${gym.site}/#gym`,
+  name: gym.name,
+  url: gym.site,
+  telephone: `+${gym.phoneIntl}`,
+  image: abs('/og-image.png'),
+  logo: abs('/favicon.svg'),
+  description: strings.en.meta.description.replace('{town}', gym.address.town).replace('{trial}', String(gym.trialDayFee)).replace('{phone}', gym.phoneDisplay),
+  priceRange: `₹${gym.plans[0].price.toLocaleString('en-IN')} per month`,
+  currenciesAccepted: 'INR',
+  paymentAccepted: 'Cash, UPI',
+  foundingDate: String(gym.foundedYear),
+  founder: { '@type': 'Person', name: gym.owner },
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: gym.address.street,
+    addressLocality: gym.address.town,
+    addressRegion: gym.address.region,
+    ...(gym.address.postalCode ? { postalCode: gym.address.postalCode } : {}),
+    addressCountry: gym.address.country,
+  },
+  ...(gym.address.lat !== null && gym.address.lng !== null
+    ? { geo: { '@type': 'GeoCoordinates', latitude: gym.address.lat, longitude: gym.address.lng } }
+    : {}),
+  ...(gym.links.googleMaps ? { hasMap: gym.links.googleMaps } : {}),
+  ...(gym.email ? { email: gym.email } : {}),
+  ...(sameAs.length ? { sameAs } : {}),
+  openingHoursSpecification: [
+    ...gym.hours.mondayToSaturday.map((x) => ({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: dayNames,
+      opens: x.open,
+      closes: x.close,
+    })),
+    ...gym.hours.sunday.map((x) => ({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: 'Sunday',
+      opens: x.open,
+      closes: x.close,
+    })),
+  ],
+  amenityFeature: ['Air conditioning', 'CCTV', 'Power backup', "Ladies' changing room", 'Parking'].map((name) => ({
+    '@type': 'LocationFeatureSpecification',
+    name,
+    value: true,
+  })),
+};
+---
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>{title}</title>
+<meta name="description" content={description} />
+{noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+
+{
+  !noindex && (
+    <>
+      <link rel="alternate" hreflang="en-IN" href={abs(alternates.en)} />
+      <link rel="alternate" hreflang="hi-IN" href={abs(alternates.hi)} />
+      <link rel="alternate" hreflang="x-default" href={abs(alternates.en)} />
+    </>
+  )
+}
+
+<meta name="theme-color" content="#111111" />
+<meta name="format-detection" content="telephone=no" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="sitemap" href="/sitemap-index.xml" />
+
+<!-- Link previews on WhatsApp, Facebook and others -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={gym.name} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:locale" content={s.locale} />
+<meta property="og:locale:alternate" content={lang === 'en' ? 'hi_IN' : 'en_IN'} />
+<meta property="og:image" content={ogImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={gym.name} />
+<meta name="twitter:card" content="summary_large_image" />
+
+{!noindex && <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />}

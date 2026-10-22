@@ -1,0 +1,110 @@
+---
+import { strings, fill, vars, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].faq;
+const v = vars(lang);
+const items = s.items.map((i) => ({ q: i.q, a: fill(i.a, v) }));
+
+/* FAQ data for Google. */
+const faqData = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  inLanguage: lang === 'en' ? 'en-IN' : 'hi-IN',
+  mainEntity: items.map((i) => ({
+    '@type': 'Question',
+    name: i.q,
+    acceptedAnswer: { '@type': 'Answer', text: i.a },
+  })),
+};
+---
+<section id="faq" class="section section--paper2 faq" aria-labelledby="faq-title">
+  <div class="container faq__grid">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="faq-title" class="h2">{s.title}</h2>
+    </div>
+
+    <div class="faq__list">
+      {
+        items.map((i) => (
+          <details class="faq__item">
+            <summary>
+              <span>{i.q}</span>
+              <span class="faq__icon" aria-hidden="true" />
+            </summary>
+            <p>{i.a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+  <script type="application/ld+json" set:html={JSON.stringify(faqData)} />
+</section>
+
+<style>
+  .faq__list {
+    border-top: 1px solid #c9bfaf;
+  }
+  .faq__item {
+    border-bottom: 1px solid #c9bfaf;
+  }
+  .faq__item summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 60px;
+    padding: 14px 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.35;
+    cursor: pointer;
+    list-style: none;
+  }
+  .faq__item summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq__icon {
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--black);
+  }
+  .faq__icon::before,
+  .faq__icon::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 12px;
+    height: 2px;
+    margin: -1px 0 0 -6px;
+    background: var(--yellow);
+    transition: transform 0.2s ease;
+  }
+  .faq__icon::after {
+    transform: rotate(90deg);
+  }
+  .faq__item[open] .faq__icon::after {
+    transform: rotate(0deg);
+  }
+  .faq__item p {
+    padding: 0 44px 18px 0;
+    color: var(--text-2);
+  }
+
+  @media (min-width: 960px) {
+    .faq__grid {
+      display: grid;
+      grid-template-columns: 0.8fr 1.2fr;
+      gap: 64px;
+      align-items: start;
+    }
+  }
+</style>

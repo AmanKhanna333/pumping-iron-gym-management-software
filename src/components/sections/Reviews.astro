@@ -1,0 +1,111 @@
+---
+import Icon from '../Icon.astro';
+import { Image } from 'astro:assets';
+import { gym } from '../../data/gym';
+import { testimonials } from '../../data/testimonials';
+import { findPhoto } from '../../lib/photos';
+import { strings, fill, reviewsLink, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].reviews;
+const items = testimonials.map((t) => ({ ...t, image: t.photo ? findPhoto(t.photo) : undefined }));
+---
+<section id="reviews" class="section section--paper reviews" aria-labelledby="reviews-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">{s.eyebrow}</p>
+      <h2 id="reviews-title" class="h2">{s.title}</h2>
+      {items.length === 0 && <p class="lead">{s.empty}</p>}
+    </div>
+
+    {
+      items.length > 0 && (
+        <ul role="list" class="reviews__grid">
+          {items.map((t) => (
+            <li class="review">
+              <Icon name="quote" size={26} />
+              <blockquote>
+                <p>{t[lang]}</p>
+              </blockquote>
+              <div class="review__who">
+                {t.image && <Image src={t.image} alt="" width={48} height={48} class="review__photo" />}
+                <div>
+                  <p class="review__name">{t.name}</p>
+                  {t.since && <p class="review__since">{fill(s.memberSince, { year: t.since })}</p>}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+
+    <div class="reviews__actions">
+      <a class="btn btn--dark" href={reviewsLink} target="_blank" rel="noopener" data-goatcounter-click="google-reviews">
+        <Icon name="star" size={20} />
+        {s.readGoogle}
+      </a>
+      {
+        gym.links.leaveReview && (
+          <a class="btn btn--outline" href={gym.links.leaveReview} target="_blank" rel="noopener">
+            {s.leave}
+          </a>
+        )
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .reviews__grid {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .review {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px 20px;
+    border: 1px solid var(--card-line);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .review > :global(svg) {
+    color: var(--amber);
+  }
+  .review blockquote p {
+    font-size: 1.0625rem;
+  }
+  .review__who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: auto;
+  }
+  .review__photo {
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .review__name {
+    font-weight: 700;
+  }
+  .review__since {
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .reviews__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  @media (min-width: 800px) {
+    .reviews__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+  }
+</style>

@@ -1,0 +1,127 @@
+# Pumping Iron Gym website
+
+The website for Pumping Iron Gym, near Bhagat Singh Circle. One page in English at `/` and the same page in Hindi at `/hi/`, in the "Iron Black" design.
+
+Built with [Astro](https://astro.build) as a static site: plain HTML, CSS and a few lines of JavaScript. No server or database is needed, so it can be hosted for free.
+
+## Run it
+
+You need **Node.js 22.12 or newer** (`node --version` to check).
+
+```bash
+npm install       # once
+npm run dev       # live preview at http://localhost:4321 while you edit
+npm run build     # makes the finished site in dist/
+npm run preview   # preview the finished site from dist/
+```
+
+## Where to change things
+
+| To change… | Edit this file |
+| --- | --- |
+| Prices, discounts, trial fee | `src/data/gym.ts` → `plans`, `discounts`, `trialDayFee` |
+| Opening hours | `src/data/gym.ts` → `hours` (updates the table, hero, footer, Google data and the live "Open now" label) |
+| Phone, address, map, Instagram, UPI | `src/data/gym.ts` |
+| Offer banner | `src/data/gym.ts` → `offer` (set `enabled: true` and dates; it hides itself after the end date) |
+| Any English wording | `src/i18n/en.ts` |
+| Any Hindi wording | `src/i18n/hi.ts` (same keys as English) |
+| Member testimonials | `src/data/testimonials.ts` |
+| Photos | drop files into `src/assets/photos/` (names below) |
+| Logo, UPI QR code | drop files into `src/assets/brand/` |
+| Colours and fonts | `src/styles/global.css` (the `:root` block at the top) |
+
+Words in `{curly braces}` inside the text files are filled in from `gym.ts`. Keep them as they are.
+
+After any change: `npm run build` and upload `dist/` again (or push, if the host builds from Git).
+
+## Photos
+
+Put photos in `src/assets/photos/` with exactly these names. Use `.jpg`, `.png` or `.webp`. Any size is fine; the build resizes them and converts them to AVIF and WebP. Until a photo is added, a "Photo coming soon" placeholder shows in its place.
+
+| File name | Where it shows | Best shape |
+| --- | --- | --- |
+| `hero` | Top of the page | Wide (4:3), strength floor |
+| `floor-strength` | Three floors → Lower ground | 4:3 |
+| `floor-cardio` | Three floors → First floor | 4:3 |
+| `floor-terrace` | Three floors → Terrace | 4:3 |
+| `coach` | Meet your coach (Anil Singh) | Tall (4:5) |
+| `gallery-1` … `gallery-6` | Gallery (`gallery-1` is the large one) | 16:9 for the first, square for the rest |
+
+Only use photos of members who gave written permission.
+
+**Logo:** `src/assets/brand/logo.svg` (or `logo.png`). It replaces the text wordmark in the header.
+**UPI QR:** `src/assets/brand/upi-qr.png`. It appears under "Pay your fees" with the owner's UPI ID.
+
+## Before launch
+
+Everything marked `TODO` in `src/data/gym.ts`:
+
+- [ ] Full street address and PIN code
+- [ ] Confirm the town is **Pilani** (it appears in the Google title and description)
+- [ ] Google Maps listing link (`links.googleMaps`) and the embed link (`links.mapEmbed`: Google Maps → Share → Embed a map → copy only the `src="…"` value)
+- [ ] Map position (`address.lat`, `address.lng`)
+- [ ] Google reviews link and "Ask for reviews" link
+- [ ] Instagram link
+- [ ] Owner's UPI ID, plus `upi-qr.png`
+- [ ] Photos and logo
+- [ ] 3–5 testimonials with permission
+- [ ] Gym Gmail address (needed for Google Search Console)
+
+And confirm two wordings with the owner:
+
+- [ ] "Free for people with disabilities" (`src/i18n/en.ts` and `hi.ts`, programmes): is all training free, or only the membership?
+- [ ] Do the student and couple discounts apply to every plan, including yearly?
+
+## Put it online
+
+The free options below both serve the site over HTTPS with the custom domain.
+
+**Cloudflare Pages or Netlify (recommended)**
+
+1. Put this folder in a GitHub repository.
+2. Create a new site from that repository.
+3. Build command `npm run build`, output folder `dist`, environment variable `NODE_VERSION` = `22`.
+4. Add the custom domain `pumpingirongym.com` and follow the DNS steps the host shows. Redirect `www` to the main address.
+
+Without Git, run `npm run build` and drag the `dist/` folder into Netlify's "Deploy manually" box.
+
+Keep the domain, hosting account and Gmail in the **owner's name**, and write the logins on a handover sheet for him.
+
+## After launch
+
+1. **Google Search Console:** add `pumpingirongym.com`, then submit `https://pumpingirongym.com/sitemap-index.xml`.
+2. **Google Business Profile:** set the website to `https://pumpingirongym.com`.
+3. **Check the WhatsApp preview:** send the link to yourself on WhatsApp. It should show the black-and-yellow card.
+4. **Visit counts (optional):** create a free code at [goatcounter.com](https://www.goatcounter.com) and put it in `analytics.goatcounterCode`. Clicks on WhatsApp, call and directions buttons are counted separately.
+5. **QR poster:** make a QR code for `https://pumpingirongym.com` for the reception desk, receipts and pamphlets.
+
+## What's inside
+
+```
+src/
+  data/gym.ts            every fact: prices, hours, contact, links, offer
+  data/testimonials.ts   member quotes
+  i18n/en.ts, hi.ts      all the words, English and Hindi
+  components/sections/   one file per page section
+  components/            header, footer, offer banner, icons, photo, SEO tags
+  layouts/Layout.astro   page shell
+  scripts/site.ts        menu, "Open now", offer expiry, enquiry form, language memory
+  styles/global.css      colours, fonts, buttons
+  assets/photos/         gym photos (you add these)
+  assets/brand/          logo and UPI QR (you add these)
+  pages/                 /, /hi/ and the 404 page
+public/                  favicon, link-preview images, robots.txt, hosting headers
+tools/make-images.py     regenerates the link-preview images (only if their text changes)
+```
+
+## Built in
+
+- English and Hindi pages from the same content, linked for Google (`hreflang`) and remembering the visitor's choice
+- Every button opens WhatsApp with a ready-made message (trial, each plan, personal training, general)
+- Enquiry form that writes a WhatsApp message; nothing is stored on the site
+- Live "Open now / Closed now" label in India time
+- Offer banner that switches itself off after its end date
+- Google data for a gym (`ExerciseGym`: hours, address, phone) and for the FAQ
+- WhatsApp/Facebook link-preview images in both languages
+- Self-hosted fonts (Oswald, Mukta with Devanagari), automatic photo optimisation, lazy-loaded map
+- Phone-first layout, keyboard and screen-reader friendly; checked with axe in both languages at phone and desktop widths
