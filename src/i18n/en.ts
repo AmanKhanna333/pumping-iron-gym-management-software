@@ -59,9 +59,11 @@ const en = {
     ctaTrial: 'Book a ₹{fee} trial day',
     ctaCall: 'Call {phone}',
     photoAlt: 'The strength floor at Pumping Iron Gym',
+    card: { label: 'Trial day', value: '₹{fee}', note: 'No admission fee' },
     badgesLabel: 'Facilities',
     badges: ['AC', 'CCTV', 'Inverter backup', "Ladies' changing room", 'Parking'],
   },
+  tape: ['Strength', 'Cardio', 'Calisthenics', 'No admission fee', '₹{fee} trial day', 'Open 7 days', 'Join the Iron Tribe'],
   why: {
     eyebrow: 'Why Pumping Iron',
     title: 'Built for results, kept spotless',

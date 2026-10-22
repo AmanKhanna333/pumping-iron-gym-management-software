@@ -11,9 +11,9 @@ const s = strings[lang].location;
 const a = gym.address;
 const addressLines = [a.street, [a.town, a.region, a.postalCode].filter(Boolean).join(', ')];
 ---
-<section id="location" class="section location" aria-labelledby="location-title">
+<section id="location" class="section location grid-bg" aria-labelledby="location-title">
   <div class="container location__grid">
-    <div class="location__text">
+    <div class="location__text reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="location-title" class="h2">{s.title}</h2>
       <address class="location__address">
@@ -40,7 +40,7 @@ const addressLines = [a.street, [a.town, a.region, a.postalCode].filter(Boolean)
       </p>
     </div>
 
-    <div class="location__map">
+    <div class="location__map steel reveal">
       <iframe
         src={mapEmbedSrc}
         title={s.mapTitle}
@@ -53,6 +53,7 @@ const addressLines = [a.street, [a.town, a.region, a.postalCode].filter(Boolean)
 
 <style>
   .location {
+    background-color: var(--black);
     border-top: 1px solid var(--line);
   }
   .location__grid {
@@ -60,16 +61,15 @@ const addressLines = [a.street, [a.town, a.region, a.postalCode].filter(Boolean)
     gap: 28px;
   }
   .location__map {
-    overflow: hidden;
-    border: 1px solid var(--line);
+    padding: 10px;
     border-radius: var(--radius-lg);
-    background: var(--black-2);
     aspect-ratio: 4 / 3;
   }
   .location__map iframe {
     width: 100%;
     height: 100%;
     border: 0;
+    border-radius: 8px;
     filter: grayscale(0.35) contrast(1.05);
   }
   .location__text {

@@ -15,13 +15,13 @@ const rows = hoursTable(lang);
 ---
 <section id="timings" class="section section--paper visit" aria-labelledby="timings-title">
   <div class="container visit__grid">
-    <div class="timings">
+    <div class="timings reveal">
       <div class="section-head">
         <p class="eyebrow">{t.eyebrow}</p>
         <h2 id="timings-title" class="h2">{t.title}</h2>
       </div>
 
-      <div class="timings__card">
+      <div class="timings__card plate">
         <p class="status" data-open-status hidden>
           <span class="status__dot" aria-hidden="true"></span>
           <span data-open-status-text></span>
@@ -60,11 +60,11 @@ const rows = hoursTable(lang);
     </div>
 
     <div class="first">
-      <div class="section-head">
+      <div class="section-head reveal">
         <p class="eyebrow">{f.eyebrow}</p>
         <h2 class="h2">{f.title}</h2>
       </div>
-      <ol role="list" class="first__steps">
+      <ol role="list" class="first__steps stagger">
         {
           f.steps.map((step, i) => (
             <li>
@@ -92,10 +92,8 @@ const rows = hoursTable(lang);
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 20px 18px;
-    border: 1px solid var(--card-line);
+    padding: 24px 20px;
     border-radius: var(--radius-lg);
-    background: var(--card);
   }
   .timings__table {
     width: 100%;
@@ -145,8 +143,18 @@ const rows = hoursTable(lang);
     gap: 20px;
   }
   .first__steps li {
+    position: relative;
     display: flex;
     gap: 16px;
+  }
+  /* A dashed line joining the numbered steps. */
+  .first__steps li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 21px;
+    top: 50px;
+    bottom: -18px;
+    border-left: 2px dashed rgba(17, 17, 17, 0.25);
   }
   .first__steps p {
     color: var(--text-2);
@@ -161,6 +169,7 @@ const rows = hoursTable(lang);
     border-radius: 50%;
     background: var(--black);
     color: var(--yellow);
+    box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px rgba(17, 17, 17, 0.25);
     font-family: 'Oswald', sans-serif;
     font-weight: 700;
     font-size: 1.25rem;

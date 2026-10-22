@@ -10,16 +10,16 @@ const { lang } = Astro.props;
 const all = strings[lang];
 const s = all.gallery;
 ---
-<section id="gallery" class="section gallery" aria-labelledby="gallery-title">
+<section id="gallery" class="section gallery grid-bg" aria-labelledby="gallery-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="gallery-title" class="h2">{s.title}</h2>
     </div>
-    <ul role="list" class="gallery__grid">
+    <ul role="list" class="gallery__grid stagger">
       {
         photoNames.gallery.map((name, i) => (
-          <li class:list={['gallery__item', { 'gallery__item--wide': i === 0 }]}>
+          <li class:list={['gallery__item lift', { 'gallery__item--wide': i === 0 }]}>
             <Photo
               name={name}
               alt={fill(s.alt, { n: i + 1 })}
@@ -27,6 +27,7 @@ const s = all.gallery;
               ratio={i === 0 ? '16 / 9' : '1 / 1'}
               sizes={i === 0 ? '(min-width: 900px) 780px, 100vw' : '(min-width: 900px) 380px, 50vw'}
               widths={i === 0 ? [640, 960, 1400] : [320, 480, 760]}
+              parallax
             />
           </li>
         ))
@@ -36,6 +37,18 @@ const s = all.gallery;
 </section>
 
 <style>
+  .gallery {
+    background-color: var(--black);
+  }
+  .gallery__item :global(.photo) {
+    border: 1px solid var(--line-2);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .gallery__item:hover :global(.photo) {
+      border-color: rgba(245, 183, 0, 0.55);
+      box-shadow: var(--shadow-lift-dark);
+    }
+  }
   .gallery__grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

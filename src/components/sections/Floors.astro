@@ -11,30 +11,33 @@ const all = strings[lang];
 const s = all.floors;
 const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
 ---
-<section id="floors" class="section section--dark2 floors" aria-labelledby="floors-title">
+<section id="floors" class="section section--dark2 floors grid-bg" aria-labelledby="floors-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="floors-title" class="h2">{s.title}</h2>
     </div>
 
-    <ol role="list" class="floors__grid">
+    <ol role="list" class="floors__grid stagger">
       {
         s.items.map((f, i) => (
-          <li class="floor">
-            <Photo
-              name={photos[i]}
-              alt={f.photoAlt}
-              placeholder={all.ui.photoComing}
-              ratio="4 / 3"
-              sizes="(min-width: 1080px) 380px, (min-width: 700px) 50vw, 100vw"
-              widths={[400, 600, 800]}
-            />
+          <li class="floor steel lift">
+            <div class="floor__media">
+              <Photo
+                name={photos[i]}
+                alt={f.photoAlt}
+                placeholder={all.ui.photoComing}
+                ratio="4 / 3"
+                sizes="(min-width: 1080px) 380px, (min-width: 700px) 50vw, 100vw"
+                widths={[400, 600, 800]}
+                parallax
+              />
+              <p class="floor__chip glass">{f.level}</p>
+            </div>
             <div class="floor__body">
-              <p class="floor__num" aria-hidden="true">
+              <p class="floor__num gold-text" aria-hidden="true">
                 0{i + 1}
               </p>
-              <p class="floor__level">{f.level}</p>
               <h3 class="h3 floor__name">{f.name}</h3>
               <p class="floor__text">{f.text}</p>
               {f.soon && <p class="floor__soon">{f.soon}</p>}
@@ -44,7 +47,7 @@ const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
       }
     </ol>
 
-    <div class="floors__extras">
+    <div class="floors__extras reveal">
       <p>{s.extras}</p>
       <p>{s.comingSoon}</p>
     </div>
@@ -59,44 +62,51 @@ const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
   .floor {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    background: var(--black);
     overflow: hidden;
   }
-  .floor :global(.photo) {
+  .floor__media {
+    position: relative;
+    border-bottom: 1px solid #2d2d2d;
+  }
+  .floor__media :global(.photo) {
     border-radius: 0;
+  }
+  .floor__chip {
+    position: absolute;
+    left: 14px;
+    top: 14px;
+    z-index: 3;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  :lang(hi) .floor__chip {
+    letter-spacing: 0.02em;
   }
   .floor__body {
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 20px 20px 24px;
+    padding: 20px 22px 26px;
   }
   .floor__num {
     position: absolute;
-    top: 14px;
-    right: 18px;
+    top: 16px;
+    right: 22px;
     font-family: 'Oswald', sans-serif;
     font-weight: 700;
-    font-size: 3rem;
+    font-size: 3.25rem;
     line-height: 1;
-    color: transparent;
-    -webkit-text-stroke: 1.5px var(--yellow);
-  }
-  .floor__level {
-    font-size: 0.875rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--yellow);
-  }
-  :lang(hi) .floor__level {
-    letter-spacing: 0.02em;
+    opacity: 0.9;
   }
   .floor__name {
-    font-size: 2rem;
+    font-size: var(--step-3);
   }
   .floor__text {
     color: var(--ink-2);
@@ -107,7 +117,7 @@ const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
     padding: 4px 12px;
     border: 1px dashed var(--yellow);
     border-radius: 999px;
-    font-size: 0.875rem;
+    font-size: var(--step--1);
     color: var(--ink);
   }
   .floors__extras {

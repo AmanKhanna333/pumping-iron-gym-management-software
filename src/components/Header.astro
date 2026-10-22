@@ -25,6 +25,7 @@ const links = [
 ];
 ---
 <header class="site-header" data-header>
+  <span class="scroll-progress" aria-hidden="true"></span>
   <div class="container header__inner">
     <a class="brand" href={home}>
       {
@@ -105,7 +106,7 @@ const links = [
         </a>
         <a class="btn btn--ghost btn--lg btn--block" href={telLink}>
           <Icon name="phone" size={20} />
-          {s.ui.call} {gym.phoneDisplay}
+          <span>{s.ui.call} {gym.phoneDisplay}</span>
         </a>
       </div>
     </div>
@@ -117,13 +118,19 @@ const links = [
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgba(17, 17, 17, 0.94);
-    border-bottom: 1px solid var(--line);
+    background: rgba(14, 14, 14, 0.94);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 10px 30px -20px rgba(0, 0, 0, 0.9);
   }
-  @supports (backdrop-filter: blur(8px)) {
+  /* Frosted glass where the browser supports it. */
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .site-header {
-      background: rgba(17, 17, 17, 0.82);
-      backdrop-filter: blur(10px);
+      background: rgba(14, 14, 14, 0.6);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+    }
+    .mobile-menu {
+      background: rgba(14, 14, 14, 0.75) !important;
     }
   }
   .header__inner {
@@ -214,7 +221,7 @@ const links = [
     background: rgba(243, 238, 230, 0.08);
   }
   .lang__item--current {
-    background: var(--yellow);
+    background: var(--gold-btn);
     color: var(--black);
     font-weight: 700;
   }

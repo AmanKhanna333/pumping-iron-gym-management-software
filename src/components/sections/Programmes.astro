@@ -8,17 +8,17 @@ interface Props {
 const { lang } = Astro.props;
 const s = strings[lang].programmes;
 ---
-<section id="programmes" class="section section--paper2 programmes" aria-labelledby="programmes-title">
+<section id="programmes" class="section programmes grid-bg" aria-labelledby="programmes-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="programmes-title" class="h2">{s.title}</h2>
     </div>
 
-    <ul role="list" class="programmes__grid">
+    <ul role="list" class="programmes__grid stagger">
       {
         s.items.map((p) => (
-          <li class="programme">
+          <li class="programme steel lift">
             <span class="programme__icon">
               <Icon name={p.icon} size={24} />
             </span>
@@ -29,7 +29,7 @@ const s = strings[lang].programmes;
       }
     </ul>
 
-    <div class="programmes__soon">
+    <div class="programmes__soon reveal">
       <p class="programmes__soon-label">{s.comingSoonLabel}</p>
       <ul class="chips">
         {s.comingSoon.map((c) => <li class="chip">{c}</li>)}
@@ -39,6 +39,10 @@ const s = strings[lang].programmes;
 </section>
 
 <style>
+  .programmes {
+    background-color: #0d0d0d;
+    border-top: 1px solid var(--line);
+  }
   .programmes__grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -48,13 +52,11 @@ const s = strings[lang].programmes;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 18px 16px;
-    border: 1px solid var(--card-line);
+    padding: 22px 18px 20px;
     border-radius: var(--radius);
-    background: var(--card);
   }
   .programme p {
-    color: var(--text-2);
+    color: var(--ink-2);
     font-size: 0.9375rem;
     line-height: 1.45;
   }
@@ -62,15 +64,21 @@ const s = strings[lang].programmes;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    margin-bottom: 6px;
+    width: 46px;
+    height: 46px;
+    margin-bottom: 8px;
     border-radius: 10px;
-    background: var(--black);
+    border: 1px solid rgba(245, 183, 0, 0.45);
+    background: rgba(245, 183, 0, 0.08);
     color: var(--yellow);
+    transition: background-color 0.4s var(--ease-out), color 0.4s var(--ease-out);
+  }
+  .programme:hover .programme__icon {
+    background: var(--yellow);
+    color: var(--black);
   }
   .programme__title {
-    font-size: 1.0625rem;
+    font-size: var(--step-0);
     font-weight: 700;
     line-height: 1.25;
   }
@@ -91,10 +99,10 @@ const s = strings[lang].programmes;
       gap: 16px;
     }
     .programme {
-      padding: 22px 20px;
+      padding: 26px 22px 24px;
     }
     .programme__title {
-      font-size: 1.1875rem;
+      font-size: var(--step-1);
     }
   }
   @media (max-width: 359px) {

@@ -1,0 +1,129 @@
+---
+/** Two strips of caution tape crossing the page. Decorative: every fact on it appears elsewhere. */
+import { gym } from '../../data/gym';
+import { strings, fill, type Lang } from '../../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const items = strings[lang].tape.map((t) => fill(t, { fee: gym.trialDayFee }));
+const run = [...items, ...items, ...items];
+---
+<div class="tape" aria-hidden="true">
+  <div class="tape__strip tape__strip--back">
+    <div class="tape__track tape__track--back">
+      {run.map(() => <span>PUMPING IRON GYM</span>)}
+    </div>
+  </div>
+  <div class="tape__strip tape__strip--front">
+    <div class="tape__track">
+      {
+        run.map((t) => (
+          <>
+            <span>{t}</span>
+            <span class="tape__sep" />
+          </>
+        ))
+      }
+    </div>
+  </div>
+</div>
+
+<style>
+  .tape {
+    position: relative;
+    height: 128px;
+    overflow: clip;
+    background: var(--black);
+    pointer-events: none;
+    user-select: none;
+  }
+  .tape__strip {
+    position: absolute;
+    left: -10%;
+    right: -10%;
+    top: 50%;
+    display: flex;
+    align-items: center;
+    height: 50px;
+    overflow: hidden;
+  }
+  .tape__strip--front {
+    rotate: -3deg;
+    translate: 0 -50%;
+    background: var(--yellow);
+    color: var(--black);
+    box-shadow:
+      inset 0 3px 0 rgba(0, 0, 0, 0.85),
+      inset 0 -3px 0 rgba(0, 0, 0, 0.85),
+      0 14px 30px -12px rgba(0, 0, 0, 0.9);
+  }
+  .tape__strip--back {
+    rotate: 2.5deg;
+    translate: 0 -50%;
+    height: 40px;
+    background: #1b1b1b;
+    border-block: 1px solid #2e2e2e;
+    color: rgba(245, 183, 0, 0.35);
+  }
+  .tape__track {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding-left: 22px;
+    white-space: nowrap;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.25rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .tape__track--back {
+    gap: 48px;
+    font-size: 1rem;
+    letter-spacing: 0.3em;
+  }
+  .tape__sep {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    background: var(--black);
+    rotate: 45deg;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .tape__track {
+        animation: tape-slide linear both;
+      }
+      /* Timeline in a separate, more specific rule so the minifier can't fold it into `animation`. */
+      :global(html) .tape__track {
+        animation-timeline: view();
+      }
+      .tape__track--back {
+        animation-name: tape-slide-back;
+      }
+    }
+  }
+  @keyframes tape-slide {
+    from { translate: 0 0; }
+    to { translate: -30% 0; }
+  }
+  @keyframes tape-slide-back {
+    from { translate: -30% 0; }
+    to { translate: 0 0; }
+  }
+
+  @media (min-width: 960px) {
+    .tape {
+      height: 150px;
+    }
+    .tape__strip--front {
+      height: 58px;
+    }
+    .tape__track {
+      font-size: 1.5rem;
+    }
+  }
+</style>

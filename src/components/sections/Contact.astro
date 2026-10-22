@@ -13,23 +13,23 @@ const all = strings[lang];
 const s = all.contact;
 const qr = findUpiQr();
 ---
-<section id="contact" class="section section--dark2 contact" aria-labelledby="contact-title">
+<section id="contact" class="section section--dark2 contact grid-bg" aria-labelledby="contact-title">
   <div class="container contact__grid">
     <div class="contact__info">
-      <div class="section-head">
+      <div class="section-head reveal">
         <p class="eyebrow">{s.eyebrow}</p>
         <h2 id="contact-title" class="h2">{s.title}</h2>
         <p class="lead">{s.text}</p>
       </div>
 
       <div class="contact__buttons" data-hides-float>
-        <a class="btn btn--primary btn--lg" href={waLink(all.wa.trial)} target="_blank" rel="noopener" data-goatcounter-click="whatsapp-contact">
+        <a class="btn btn--primary btn--lg" href={waLink(all.wa.trial)} target="_blank" rel="noopener" data-magnetic data-goatcounter-click="whatsapp-contact">
           <Icon name="chat" />
-          {fill(all.hero.ctaTrial, { fee: gym.trialDayFee })}
+          <span>{fill(all.hero.ctaTrial, { fee: gym.trialDayFee })}</span>
         </a>
-        <a class="btn btn--ghost btn--lg" href={telLink} data-goatcounter-click="call-contact">
+        <a class="btn btn--ghost btn--lg" href={telLink} data-magnetic data-goatcounter-click="call-contact">
           <Icon name="phone" size={20} />
-          {fill(all.hero.ctaCall, { phone: gym.phoneDisplay })}
+          <span>{fill(all.hero.ctaCall, { phone: gym.phoneDisplay })}</span>
         </a>
       </div>
 
@@ -46,13 +46,13 @@ const qr = findUpiQr();
               {gym.links.instagram && (
                 <a class="btn btn--ghost" href={gym.links.instagram} target="_blank" rel="noopener">
                   <Icon name="camera" size={20} />
-                  {s.instagram}
+                  <span>{s.instagram}</span>
                 </a>
               )}
               {gym.links.youtube && (
                 <a class="btn btn--ghost" href={gym.links.youtube} target="_blank" rel="noopener">
                   <Icon name="play" size={20} />
-                  {s.youtube}
+                  <span>{s.youtube}</span>
                 </a>
               )}
             </div>
@@ -60,7 +60,7 @@ const qr = findUpiQr();
         )
       }
 
-      <div class="pay">
+      <div class="pay steel reveal">
         <h3 class="pay__title">{s.payTitle}</h3>
         {
           qr || upiLink ? (
@@ -84,7 +84,7 @@ const qr = findUpiQr();
       </div>
     </div>
 
-    <form class="enquiry" data-enquiry-form novalidate action={waLink(all.wa.general)} method="get" target="_blank">
+    <form class="enquiry steel reveal" data-enquiry-form novalidate action={waLink(all.wa.general)} method="get" target="_blank">
       <h3 class="enquiry__title">{s.formTitle}</h3>
 
       <div class="field">
@@ -121,7 +121,7 @@ const qr = findUpiQr();
 
       <button class="btn btn--primary btn--lg btn--block" type="submit" data-goatcounter-click="enquiry-form">
         <Icon name="chat" />
-        {s.submit}
+        <span>{s.submit}</span>
       </button>
       <p class="enquiry__note">{s.formNote}</p>
     </form>
@@ -170,10 +170,8 @@ const qr = findUpiQr();
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 20px 18px;
-    border: 1px solid var(--line);
+    padding: 22px 20px;
     border-radius: var(--radius-lg);
-    background: var(--black);
   }
   .pay__title {
     font-size: 1.25rem;
@@ -214,10 +212,19 @@ const qr = findUpiQr();
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 24px 20px;
-    border: 1px solid var(--line);
+    padding: 28px 22px;
     border-radius: var(--radius-lg);
-    background: var(--black-3);
+  }
+  /* Hazard strip along the top of the form. */
+  .enquiry::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 6px;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: repeating-linear-gradient(-45deg, var(--yellow) 0 8px, var(--black) 8px 16px);
   }
   .enquiry__title {
     font-family: var(--font-display);
@@ -259,9 +266,14 @@ const qr = findUpiQr();
   .field input::placeholder {
     color: #8a8a8a;
   }
+  .field input,
+  .field select {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
   .field input:focus,
   .field select:focus {
     border-color: var(--yellow);
+    box-shadow: 0 0 0 4px rgba(245, 183, 0, 0.18);
     outline: none;
   }
   .field input[aria-invalid='true'] {

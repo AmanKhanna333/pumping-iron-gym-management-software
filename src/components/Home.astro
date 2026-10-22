@@ -2,6 +2,7 @@
 /** The one-page site. Rendered twice: English at / and Hindi at /hi/. */
 import Layout from '../layouts/Layout.astro';
 import Hero from './sections/Hero.astro';
+import Tape from './sections/Tape.astro';
 import Why from './sections/Why.astro';
 import Floors from './sections/Floors.astro';
 import Plans from './sections/Plans.astro';
@@ -29,6 +30,7 @@ const v = vars(lang);
   alternates={{ en: '/', hi: '/hi/' }}
 >
   <Hero lang={lang} />
+  <Tape lang={lang} />
   <Why lang={lang} />
   <Floors lang={lang} />
   <Plans lang={lang} />

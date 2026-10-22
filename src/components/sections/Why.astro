@@ -8,17 +8,20 @@ interface Props {
 const { lang } = Astro.props;
 const s = strings[lang].why;
 ---
-<section class="section why" aria-labelledby="why-title">
+<section class="section why grid-bg" aria-labelledby="why-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="why-title" class="h2">{s.title}</h2>
     </div>
 
-    <ul role="list" class="why__grid">
+    <ul role="list" class="why__grid stagger">
       {
-        s.items.map((item) => (
-          <li class="why__item">
+        s.items.map((item, i) => (
+          <li class="why__item steel lift">
+            <span class="why__index" aria-hidden="true">
+              0{i + 1}
+            </span>
             <span class="why__icon">
               <Icon name={item.icon} size={24} />
             </span>
@@ -29,7 +32,7 @@ const s = strings[lang].why;
       }
     </ul>
 
-    <p class="why__safety">
+    <p class="why__safety reveal">
       <Icon name="shield" size={22} />
       <span>{s.safety}</span>
     </p>
@@ -38,7 +41,7 @@ const s = strings[lang].why;
 
 <style>
   .why {
-    border-top: 1px solid var(--line);
+    background-color: var(--black);
   }
   .why__grid {
     display: grid;
@@ -48,27 +51,42 @@ const s = strings[lang].why;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 22px 20px;
-    border: 1px solid var(--line);
+    padding: 26px 22px 24px;
     border-radius: var(--radius);
-    background: var(--black-2);
+    overflow: hidden;
   }
   .why__item p {
     color: var(--ink-2);
+  }
+  .why__index {
+    position: absolute;
+    top: 10px;
+    right: 18px;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: 4rem;
+    line-height: 1;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(255, 255, 255, 0.09);
+    transition: -webkit-text-stroke-color 0.4s var(--ease-out);
+  }
+  .why__item:hover .why__index {
+    -webkit-text-stroke-color: rgba(245, 183, 0, 0.45);
   }
   .why__icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
-    margin-bottom: 6px;
+    width: 50px;
+    height: 50px;
+    margin-bottom: 8px;
     border-radius: 10px;
-    background: var(--yellow);
+    background: var(--gold-btn);
     color: var(--black);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 22px -12px rgba(245, 183, 0, 0.7);
   }
   .why__title {
-    font-size: 1.25rem;
+    font-size: var(--step-1);
     font-weight: 700;
     line-height: 1.25;
   }

@@ -11,9 +11,9 @@ const { lang } = Astro.props;
 const all = strings[lang];
 const s = all.coach;
 ---
-<section id="coach" class="section coach" aria-labelledby="coach-title">
+<section id="coach" class="section coach grid-bg" aria-labelledby="coach-title">
   <div class="container coach__grid">
-    <div class="coach__head">
+    <div class="coach__head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="coach-title" class="h2">{s.name}</h2>
       <p class="coach__role">{s.role}</p>
@@ -27,12 +27,13 @@ const s = all.coach;
         ratio="4 / 5"
         sizes="(min-width: 960px) 460px, 100vw"
         widths={[400, 600, 900]}
+        parallax
       />
-      <ul role="list" class="coach__stats">
+      <ul role="list" class="coach__stats stagger">
         {
           s.stats.map((st) => (
-            <li>
-              <span class="coach__stat-value">{st.value}</span>
+            <li class="steel">
+              <span class="coach__stat-value gold-text">{st.value}</span>
               <span class="coach__stat-label">{st.label}</span>
             </li>
           ))
@@ -40,7 +41,7 @@ const s = all.coach;
       </ul>
     </div>
 
-    <div class="coach__text">
+    <div class="coach__text reveal">
       <p class="coach__bio">{s.bio}</p>
 
       <blockquote class="coach__quote">
@@ -67,6 +68,13 @@ const s = all.coach;
 </section>
 
 <style>
+  .coach {
+    background-color: var(--black);
+    border-top: 1px solid var(--line);
+  }
+  .coach__media :global(.photo) {
+    border: 1px solid var(--line-2);
+  }
   .coach__grid {
     display: grid;
     grid-template-areas: 'head' 'media' 'text';
@@ -98,10 +106,8 @@ const s = all.coach;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 14px 16px;
-    border: 1px solid var(--line);
+    padding: 16px 18px;
     border-radius: var(--radius);
-    background: var(--black-2);
   }
   .coach__stat-value {
     font-family: var(--font-display);
@@ -109,7 +115,6 @@ const s = all.coach;
     font-size: 1.375rem;
     line-height: 1.15;
     text-transform: uppercase;
-    color: var(--yellow);
   }
   .coach__stat-label {
     font-size: 0.9375rem;
@@ -135,10 +140,11 @@ const s = all.coach;
     flex-direction: column;
     gap: 6px;
     margin-block: 8px;
-    padding: 20px;
+    padding: 22px 22px 24px;
     border-radius: var(--radius);
-    background: var(--yellow);
+    background: var(--gold-btn);
     color: var(--black);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 24px 40px -24px rgba(245, 183, 0, 0.7);
   }
   .coach__quote p {
     font-family: var(--font-display);

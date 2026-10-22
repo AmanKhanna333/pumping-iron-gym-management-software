@@ -10,24 +10,35 @@ interface Props {
 const { lang } = Astro.props;
 const s = strings[lang];
 ---
-<section class="hero" aria-labelledby="hero-title">
+<section class="hero grid-bg" aria-labelledby="hero-title">
+  <span class="hero__bg-word" aria-hidden="true">IRON</span>
+
   <div class="container hero__grid">
-    <Photo
-      class="hero__photo"
-      name={photoNames.hero}
-      alt={s.hero.photoAlt}
-      placeholder={s.ui.photoComing}
-      ratio="4 / 3"
-      sizes="(min-width: 960px) 560px, 100vw"
-      widths={[480, 720, 960, 1280]}
-      eager
-    />
+    <div class="hero__media">
+      <Photo
+        class="hero__photo"
+        name={photoNames.hero}
+        alt={s.hero.photoAlt}
+        placeholder={s.ui.photoComing}
+        ratio="4 / 3"
+        sizes="(min-width: 960px) 560px, 100vw"
+        widths={[480, 720, 960, 1280]}
+        eager
+        parallax
+      />
+      <p class="hero__card glass">
+        <span class="hero__card-label">{s.hero.card.label}</span>
+        <span class="hero__card-value gold-text">{fill(s.hero.card.value, { fee: gym.trialDayFee })}</span>
+        <span class="hero__card-note">{s.hero.card.note}</span>
+      </p>
+      <span class="hero__tape hazard" aria-hidden="true"></span>
+    </div>
 
     <div class="hero__text">
       <p class="eyebrow">{s.hero.eyebrow}</p>
       <h1 id="hero-title" class="h1 hero__title">
         <span>{s.hero.line1}</span>
-        <span>{s.hero.line2}</span>
+        <span class="gold-text">{s.hero.line2}</span>
       </h1>
       <p class="hero__lead">{s.hero.text}</p>
 
@@ -37,14 +48,15 @@ const s = strings[lang];
           href={waLink(s.wa.trial)}
           target="_blank"
           rel="noopener"
+          data-magnetic
           data-goatcounter-click="whatsapp-hero"
         >
           <Icon name="chat" />
-          {fill(s.hero.ctaTrial, { fee: gym.trialDayFee })}
+          <span>{fill(s.hero.ctaTrial, { fee: gym.trialDayFee })}</span>
         </a>
-        <a class="btn btn--ghost btn--lg" href={telLink} data-goatcounter-click="call-hero">
+        <a class="btn btn--ghost btn--lg" href={telLink} data-magnetic data-goatcounter-click="call-hero">
           <Icon name="phone" size={20} />
-          {fill(s.hero.ctaCall, { phone: gym.phoneDisplay })}
+          <span>{fill(s.hero.ctaCall, { phone: gym.phoneDisplay })}</span>
         </a>
       </div>
 
@@ -68,12 +80,94 @@ const s = strings[lang];
 
 <style>
   .hero {
+    position: relative;
+    overflow: clip;
     padding-block: 20px 56px;
+    background-color: var(--black);
   }
+  /* Warm glow behind the photo, like a lamp over the lifting floor. */
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(55% 45% at 80% 22%, rgba(245, 183, 0, 0.16), transparent 70%);
+  }
+
+  /* Giant outlined word drifting behind everything. */
+  .hero__bg-word {
+    position: absolute;
+    right: -4vw;
+    bottom: -6vw;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: clamp(9rem, 34vw, 30rem);
+    line-height: 0.8;
+    letter-spacing: -0.02em;
+    color: transparent;
+    -webkit-text-stroke: 1.5px rgba(245, 183, 0, 0.1);
+    pointer-events: none;
+    user-select: none;
+  }
+
   .hero__grid {
+    position: relative;
     display: grid;
     gap: 24px;
   }
+
+  .hero__media {
+    position: relative;
+  }
+  .hero__media :global(.photo) {
+    border: 1px solid var(--line-2);
+    box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+  }
+  .hero__card {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    column-gap: 10px;
+    padding: 12px 16px;
+    border-radius: 12px;
+  }
+  .hero__card-label {
+    grid-column: 1 / -1;
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  :lang(hi) .hero__card-label {
+    letter-spacing: 0.02em;
+  }
+  .hero__card-value {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: 2.25rem;
+    line-height: 1;
+  }
+  .hero__card-note {
+    font-size: 0.9375rem;
+    color: var(--ink);
+  }
+  .hero__tape {
+    position: absolute;
+    top: -8px;
+    right: 22px;
+    z-index: 3;
+    width: 92px;
+    height: 16px;
+    border-radius: 2px;
+    rotate: 6deg;
+    box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.8);
+  }
+
   .hero__text {
     display: flex;
     flex-direction: column;
@@ -82,18 +176,15 @@ const s = strings[lang];
   .hero__title {
     display: flex;
     flex-direction: column;
-    font-size: clamp(3.4rem, 2.2rem + 6vw, 6rem);
+    font-size: var(--step-5);
     line-height: 0.95;
   }
-  .hero__title span:last-child {
-    color: var(--yellow);
-  }
   :lang(hi) .hero__title {
-    font-size: clamp(2.6rem, 1.8rem + 4.5vw, 4.5rem);
+    font-size: calc(var(--step-5) * 0.72);
     line-height: 1.2;
   }
   .hero__lead {
-    font-size: 1.1875rem;
+    font-size: var(--step-1);
     line-height: 1.5;
     color: var(--ink-2);
     max-width: 40ch;
@@ -123,15 +214,50 @@ const s = strings[lang];
     margin-top: 4px;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .hero__bg-word {
+        animation: word-drift linear both;
+      }
+      .hero__card {
+        animation: card-float linear both;
+      }
+      /* Timeline in separate, more specific rules so the minifier can't fold it into `animation`. */
+      :global(html) .hero__bg-word {
+        animation-timeline: scroll(root block);
+        animation-range: 0 100vh;
+      }
+      :global(html) .hero__card {
+        animation-timeline: scroll(root block);
+        animation-range: 0 80vh;
+      }
+    }
+  }
+  @keyframes word-drift {
+    to {
+      translate: -14% 22%;
+    }
+  }
+  @keyframes card-float {
+    to {
+      translate: 0 -28px;
+    }
+  }
+
   @media (min-width: 640px) {
     .hero__ctas {
       flex-direction: row;
       flex-wrap: wrap;
     }
+    .hero__card {
+      left: 20px;
+      bottom: 20px;
+      padding: 14px 20px;
+    }
   }
   @media (min-width: 960px) {
     .hero {
-      padding-block: 56px 96px;
+      padding-block: 56px 104px;
     }
     .hero__grid {
       grid-template-columns: 1.05fr 1fr;
@@ -141,8 +267,12 @@ const s = strings[lang];
     .hero__text {
       order: -1;
     }
-    .hero__photo {
+    .hero__media :global(.photo) {
       aspect-ratio: 4 / 5 !important;
+    }
+    .hero__card {
+      left: -28px;
+      bottom: 40px;
     }
   }
 </style>

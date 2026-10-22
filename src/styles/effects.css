@@ -1,0 +1,225 @@
+/* Industrial effects for the Iron Black look.
+   Textures and materials are pure CSS (no image downloads).
+   Motion runs only where the browser supports it and the visitor hasn't asked to reduce motion. */
+
+/* ---------- Grain: a fine noise over the whole page, like cast metal ---------- */
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Blueprint grid behind dark sections ---------- */
+
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: -1px -1px;
+}
+
+/* ---------- Hazard tape ---------- */
+
+.hazard {
+  background: repeating-linear-gradient(-45deg, var(--yellow) 0 12px, var(--black) 12px 24px);
+}
+
+/* ---------- Steel plate (dark cards) and painted plate (light cards), both with corner rivets ---------- */
+
+.steel,
+.plate {
+  position: relative;
+}
+.steel {
+  background-color: #171717;
+  background-image: linear-gradient(180deg, #1f1f1f 0%, #151515 100%);
+  border: 1px solid #2d2d2d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 1px 0 rgba(0, 0, 0, 0.6);
+}
+.plate {
+  background-color: var(--card);
+  border: 1px solid var(--card-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(60, 40, 0, 0.06);
+}
+.steel::before,
+.plate::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  z-index: 2;
+  pointer-events: none;
+  --rivet: radial-gradient(circle, var(--rivet-hi) 0 1.4px, var(--rivet-lo) 1.9px 2.6px, transparent 3px);
+  background:
+    var(--rivet) left top / 7px 7px no-repeat,
+    var(--rivet) right top / 7px 7px no-repeat,
+    var(--rivet) left bottom / 7px 7px no-repeat,
+    var(--rivet) right bottom / 7px 7px no-repeat;
+}
+.steel::before {
+  --rivet-hi: #6a6a6a;
+  --rivet-lo: #262626;
+}
+.plate::before {
+  --rivet-hi: #f6f0e6;
+  --rivet-lo: #b9ae9c;
+}
+
+/* ---------- Gold gradient text ---------- */
+
+.gold-text {
+  color: var(--yellow);
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .gold-text {
+    background: var(--gold-text);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    padding-bottom: 0.04em;
+  }
+}
+
+/* ---------- Glass ---------- */
+
+.glass {
+  background: rgba(17, 17, 17, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 40px -20px rgba(0, 0, 0, 0.8);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgba(20, 20, 20, 0.42);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+  }
+}
+
+/* ---------- Cards that lift on hover (mouse only) ---------- */
+
+.lift {
+  transition: transform 0.4s var(--ease-out), box-shadow 0.4s var(--ease-out), border-color 0.4s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover {
+    transform: translateY(-6px);
+  }
+  .steel.lift:hover {
+    border-color: rgba(245, 183, 0, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--shadow-lift-dark);
+  }
+  .plate.lift:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), var(--shadow-lift-light);
+  }
+}
+
+/* ---------- Magnetic buttons: JavaScript sets --mx/--my as the mouse moves ---------- */
+
+[data-magnetic] {
+  translate: var(--mx, 0px) var(--my, 0px);
+}
+[data-magnetic] > * {
+  translate: calc(var(--mx, 0px) * 0.4) calc(var(--my, 0px) * 0.4);
+  transition: translate 0.35s var(--ease-out);
+}
+
+/* ---------- Scroll progress bar (inside the header) ---------- */
+
+.scroll-progress {
+  display: none;
+}
+
+/* ---------- Scroll-driven motion ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* Sections and cards rise into place as they scroll into view. */
+    .reveal,
+    .stagger > * {
+      animation: rise linear both;
+    }
+    /* The scroll timeline lives in its own rule (one notch more specific): if it sat next to the
+       `animation` shorthand, the CSS minifier would fold it into the shorthand, which browsers reject. */
+    html .reveal,
+    html .stagger > * {
+      animation-timeline: view();
+      animation-range: entry 0% entry 38%;
+    }
+    .stagger > :nth-child(4n + 2) { animation-range: entry 6% entry 44%; }
+    .stagger > :nth-child(4n + 3) { animation-range: entry 12% entry 50%; }
+    .stagger > :nth-child(4n + 4) { animation-range: entry 18% entry 56%; }
+
+    /* Photos drift slower than the page. */
+    .parallax-img {
+      scale: 1.16;
+      animation: drift-y linear both;
+    }
+    html .parallax-img {
+      animation-timeline: view();
+      animation-range: cover;
+    }
+
+    /* Thin gold bar that fills as you scroll down the page. */
+    .scroll-progress {
+      display: block;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 3px;
+      background: var(--gold-btn);
+      transform-origin: 0 50%;
+      animation: fill-x linear both;
+    }
+    html .scroll-progress {
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 36px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes drift-y {
+  from { translate: 0 -7%; }
+  to { translate: 0 7%; }
+}
+@keyframes fill-x {
+  from { scale: 0 1; }
+  to { scale: 1 1; }
+}
+
+/* ---------- Respect "reduce motion" everywhere ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .lift:hover { transform: none; }
+  [data-magnetic],
+  [data-magnetic] > * { translate: none; }
+}
+
+/* ---------- High-contrast mode: plain colours, no textures ---------- */
+
+@media (forced-colors: active) {
+  body::after { display: none; }
+  .gold-text,
+  .btn--ghost > span {
+    -webkit-text-fill-color: currentColor;
+    background: none;
+  }
+}

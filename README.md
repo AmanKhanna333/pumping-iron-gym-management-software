@@ -31,7 +31,8 @@ The two files in `preview/` are only for looking at the design (for example, sen
 | Member testimonials | `src/data/testimonials.ts` |
 | Photos | drop files into `src/assets/photos/` (names below) |
 | Logo, UPI QR code | drop files into `src/assets/brand/` |
-| Colours and fonts | `src/styles/global.css` (the `:root` block at the top) |
+| Colours, fonts, type sizes | `src/styles/global.css` (the `:root` block at the top) |
+| Textures, glass, gold, motion | `src/styles/effects.css` |
 
 Words in `{curly braces}` inside the text files are filled in from `gym.ts`. Keep them as they are.
 
@@ -128,3 +129,17 @@ tools/make-images.py     regenerates the link-preview images (only if their text
 - WhatsApp/Facebook link-preview images in both languages
 - Self-hosted fonts (Oswald, Mukta with Devanagari), automatic photo optimisation, lazy-loaded map
 - Phone-first layout, keyboard and screen-reader friendly; checked with axe in both languages at phone and desktop widths
+
+## The industrial look
+
+All of it is CSS, with no image downloads, so it stays fast on low-cost phones.
+
+- **Materials:** fine grain over the page, a blueprint grid behind dark sections, riveted steel cards (`.steel`), painted plates on light sections (`.plate`), hazard tape (`.hazard`, the eyebrow labels, the footer edge, the caution-tape band under the hero).
+- **Glass:** the header, the mobile menu and the labels sitting on photos (`.glass`).
+- **Gold:** gradient filled buttons with a sliding sheen, gold-outlined buttons with gradient text, gold gradient headings and prices (`.gold-text`).
+- **Motion:** cards lift on hover (`.lift`), sections and card grids rise in as you scroll (`.reveal`, `.stagger`), photos drift slower than the page (parallax), a gold scroll-progress bar under the header, the big "IRON" word drifts, the caution tape slides, and the main buttons are magnetic (`data-magnetic`).
+- **Type:** one fluid scale (`--step--1` to `--step-5`) that grows smoothly from phone to desktop, with balanced headings.
+
+Scroll effects use the browser's built-in scroll timelines (Chrome, Edge, Samsung Internet, recent Safari). Other browsers simply show everything without the motion. Anyone who has turned on "reduce motion" on their phone or computer gets no motion at all.
+
+To tone it down, delete classes from the markup, or lower `opacity` on `body::after` in `effects.css` for less grain.

@@ -80,11 +80,20 @@ const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
 
 <style>
   .site-footer {
-    padding-block: 48px 104px;
-    border-top: 1px solid var(--line);
+    position: relative;
+    padding-block: 60px 104px;
     background: #0b0b0b;
     color: var(--ink-3);
     font-size: 0.9375rem;
+  }
+  .site-footer::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 12px;
+    background: repeating-linear-gradient(-45deg, var(--yellow) 0 14px, var(--black) 14px 28px);
   }
   .footer__grid {
     display: grid;

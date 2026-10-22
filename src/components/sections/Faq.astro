@@ -23,12 +23,12 @@ const faqData = {
 ---
 <section id="faq" class="section section--paper2 faq" aria-labelledby="faq-title">
   <div class="container faq__grid">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="faq-title" class="h2">{s.title}</h2>
     </div>
 
-    <div class="faq__list">
+    <div class="faq__list reveal">
       {
         items.map((i) => (
           <details class="faq__item">
@@ -51,6 +51,13 @@ const faqData = {
   }
   .faq__item {
     border-bottom: 1px solid #c9bfaf;
+  }
+  .faq__item summary:hover .faq__icon {
+    background: var(--gold-btn);
+  }
+  .faq__item summary:hover .faq__icon::before,
+  .faq__item summary:hover .faq__icon::after {
+    background: var(--black);
   }
   .faq__item summary {
     display: flex;

@@ -209,6 +209,27 @@ function initFloatingButton() {
   blockers.forEach((b) => observer.observe(b));
 }
 
+/* ---------- Magnetic buttons ---------- */
+
+function initMagnetic() {
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!fine || calm) return;
+  const max = 10;
+  const clamp = (n: number) => Math.max(-max, Math.min(max, n));
+  document.querySelectorAll<HTMLElement>('[data-magnetic]').forEach((el) => {
+    el.addEventListener('pointermove', (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${clamp((e.clientX - (r.left + r.width / 2)) * 0.3)}px`);
+      el.style.setProperty('--my', `${clamp((e.clientY - (r.top + r.height / 2)) * 0.45)}px`);
+    });
+    el.addEventListener('pointerleave', () => {
+      el.style.setProperty('--mx', '0px');
+      el.style.setProperty('--my', '0px');
+    });
+  });
+}
+
 export function initSite() {
   const data = readData();
   if (!data) return;
@@ -218,4 +239,5 @@ export function initSite() {
   initOffer();
   initEnquiryForm(data);
   initFloatingButton();
+  initMagnetic();
 }

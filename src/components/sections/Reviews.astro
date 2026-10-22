@@ -15,7 +15,7 @@ const items = testimonials.map((t) => ({ ...t, image: t.photo ? findPhoto(t.phot
 ---
 <section id="reviews" class="section section--paper reviews" aria-labelledby="reviews-title">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="eyebrow">{s.eyebrow}</p>
       <h2 id="reviews-title" class="h2">{s.title}</h2>
       {items.length === 0 && <p class="lead">{s.empty}</p>}
@@ -23,9 +23,9 @@ const items = testimonials.map((t) => ({ ...t, image: t.photo ? findPhoto(t.phot
 
     {
       items.length > 0 && (
-        <ul role="list" class="reviews__grid">
+        <ul role="list" class="reviews__grid stagger">
           {items.map((t) => (
-            <li class="review">
+            <li class="review plate lift">
               <Icon name="quote" size={26} />
               <blockquote>
                 <p>{t[lang]}</p>
@@ -43,7 +43,7 @@ const items = testimonials.map((t) => ({ ...t, image: t.photo ? findPhoto(t.phot
       )
     }
 
-    <div class="reviews__actions">
+    <div class="reviews__actions reveal">
       <a class="btn btn--dark" href={reviewsLink} target="_blank" rel="noopener" data-goatcounter-click="google-reviews">
         <Icon name="star" size={20} />
         {s.readGoogle}
@@ -69,10 +69,8 @@ const items = testimonials.map((t) => ({ ...t, image: t.photo ? findPhoto(t.phot
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 22px 20px;
-    border: 1px solid var(--card-line);
+    padding: 24px 22px;
     border-radius: var(--radius);
-    background: var(--card);
   }
   .review > :global(svg) {
     color: var(--amber);
