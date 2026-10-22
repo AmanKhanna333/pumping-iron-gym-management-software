@@ -26,9 +26,10 @@ npm run dev       # live preview at http://localhost:4321 while you edit
 npm run build     # makes the finished site in dist/
 npm run preview   # preview the finished site from dist/
 npm run preview:files   # makes preview/: open preview/index.html by double-clicking, no server needed
+npm run preview:viewer  # makes preview/pumping-iron-gym-viewer.html: the whole site in ONE file, with Phone/Laptop and EN/हिंदी switches
 ```
 
-The `preview/` folder (14 pages, English and Hindi in `preview/hi/`) is only for looking at the design, for example zipped and sent to the owner. All links, the quick menu and the language switch work from disk. Upload `dist/` to the real host, not these.
+The `preview/` folder (14 pages, English and Hindi in `preview/hi/`) is only for looking at the design, for example zipped and sent to the owner. All links, the quick menu and the language switch work from disk. The single viewer file is easiest to send by WhatsApp or open inside apps that can't open a zip. Upload `dist/` to the real host, not these.
 
 ## Where to change things
 

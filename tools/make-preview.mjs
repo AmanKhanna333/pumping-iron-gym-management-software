@@ -9,7 +9,7 @@
  * Run `npm run preview:files` (it builds first).
  * These files are for looking at the design only — upload dist/ to the real host, not these.
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -89,7 +89,7 @@ function standalone(html, page) {
 }
 
 if (!existsSync(join(dist, 'index.html'))) throw new Error('Run `npm run build` first.');
-rmSync(out, { recursive: true, force: true });
+
 for (const page of pages) {
   const target = join(out, page.file);
   mkdirSync(dirname(target), { recursive: true });

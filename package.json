@@ -9,7 +9,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "preview:files": "astro build && node tools/make-preview.mjs"
+    "preview:files": "astro build && node tools/make-preview.mjs",
+    "preview:viewer": "astro build && node tools/make-viewer.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",
