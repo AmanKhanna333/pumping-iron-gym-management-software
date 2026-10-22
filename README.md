@@ -13,7 +13,10 @@ npm install       # once
 npm run dev       # live preview at http://localhost:4321 while you edit
 npm run build     # makes the finished site in dist/
 npm run preview   # preview the finished site from dist/
+npm run preview:files   # makes preview/*.html: open them by double-clicking, no server needed
 ```
+
+The two files in `preview/` are only for looking at the design (for example, sending to the owner on WhatsApp). Upload `dist/` to the real host, not these.
 
 ## Where to change things
 
