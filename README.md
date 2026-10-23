@@ -105,18 +105,16 @@ And confirm two wordings with the owner:
 
 ## Put it online
 
-The free options below both serve the site over HTTPS with the custom domain.
+The site is hosted on **AWS** (S3 + CloudFront, Mumbai region), and goes live automatically from GitHub. The step-by-step guide, the templates and the upload script are in [`infra/`](infra/README.md):
 
-**Cloudflare Pages or Netlify (recommended)**
+1. **Hosting.** One CloudFormation command in AWS CloudShell, then `bash infra/deploy-site.sh dist`.
+2. **GitHub.** Push this project to a private repository.
+3. **Auto-deploy.** Connect GitHub to AWS with a short-lived login, so no stored keys. Every push to `main` then goes live.
+4. **Domain.** Route 53 and a free HTTPS certificate.
 
-1. Put this folder in a GitHub repository.
-2. Create a new site from that repository.
-3. Build command `npm run build`, output folder `dist`, environment variable `NODE_VERSION` = `22`.
-4. Add the custom domain `pumpingirongym.com` and follow the DNS steps the host shows. Redirect `www` to the main address.
+With the AWS CLI on your own computer, `npm run deploy` builds and uploads in one go.
 
-Without Git, run `npm run build` and drag the `dist/` folder into Netlify's "Deploy manually" box.
-
-Keep the domain, hosting account and Gmail in the **owner's name**, and write the logins on a handover sheet for him.
+Keep the domain in the **owner's name**, and write the logins on a handover sheet for him.
 
 ## After launch
 
@@ -147,6 +145,9 @@ src/
 public/                  favicon, link-preview images, robots.txt, hosting headers
 tools/make-images.py     regenerates the link-preview images (only if their text changes)
 tools/make-preview.mjs   makes the double-click preview folder
+tools/make-viewer.mjs    makes the one-file viewer
+infra/                   AWS hosting templates, upload script and step-by-step guide
+.github/workflows/       builds and deploys on every push to main
 ```
 
 ## Built in

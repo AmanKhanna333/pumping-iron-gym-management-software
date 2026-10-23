@@ -1,0 +1,100 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Lets GitHub Actions upload the Pumping Iron Gym website, with no AWS keys stored in GitHub.
+  GitHub proves who it is with a short-lived token (OIDC); AWS then hands it a role that can only
+  write to the gym's bucket and refresh the gym's CloudFront distribution. Deploy in ap-south-1,
+  after the site stack (infra/site.yaml).
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    Description: The repository as owner/name, e.g. yourname/pumping-iron-gym
+  Branch:
+    Type: String
+    Default: main
+    Description: Only pushes to this branch can deploy
+  SiteStackName:
+    Type: String
+    Default: pumping-iron-gym-site
+    Description: Name of the stack made from infra/site.yaml
+  CreateGitHubLogin:
+    Type: String
+    Default: 'yes'
+    AllowedValues: ['yes', 'no']
+    Description: >-
+      'no' if this AWS account already trusts GitHub Actions (an identity provider for
+      token.actions.githubusercontent.com already exists). An account can only have one.
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateGitHubLogin, 'yes']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+        - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${SiteStackName}-github-deploy'
+      Description: Used by GitHub Actions to publish the Pumping Iron Gym website
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepo}:ref:refs/heads/${Branch}'
+      Policies:
+        - PolicyName: publish-gym-site
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ListTheBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:s3:::${Bucket}'
+                  - Bucket: !ImportValue
+                      Fn::Sub: '${SiteStackName}-BucketName'
+              - Sid: WriteSiteFiles
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:GetObject
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:s3:::${Bucket}/*'
+                  - Bucket: !ImportValue
+                      Fn::Sub: '${SiteStackName}-BucketName'
+              - Sid: RefreshTheCdn
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateInvalidation
+                  - cloudfront:GetInvalidation
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}'
+                  - DistributionId: !ImportValue
+                      Fn::Sub: '${SiteStackName}-DistributionId'
+              - Sid: ReadSiteSettings
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${SiteStackName}/*'
+
+Outputs:
+  DeployRoleArn:
+    Description: Put this in GitHub as the repository variable AWS_DEPLOY_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn

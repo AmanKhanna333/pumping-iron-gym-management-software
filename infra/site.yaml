@@ -1,0 +1,244 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Pumping Iron Gym website. A private S3 bucket served worldwide by CloudFront over HTTPS,
+  with page addresses like /plans/, a www-to-main-address redirect, security headers and a 404 page.
+  Deploy in ap-south-1 (Mumbai). Everything is named after the stack, so it never clashes with other sites.
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[a-z0-9-]+(\.[a-z0-9-]+)+$'
+    Description: Leave empty until the domain step. Then the main address, e.g. pumpingirongym.com (www is added automatically).
+  CertificateArn:
+    Type: String
+    Default: ''
+    Description: Leave empty until the domain step. Then the ACM certificate (made in us-east-1) covering the domain and www.
+
+Conditions:
+  HasDomain: !And
+    - !Not [!Equals [!Ref DomainName, '']]
+    - !Not [!Equals [!Ref CertificateArn, '']]
+
+Resources:
+  # The site files. Private: only this CloudFront distribution can read them.
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Old versions of each file are kept for 30 days, so a bad upload can be rolled back.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: tidy-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CloudFrontReadsTheSite
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${SiteBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt SiteBucket.Arn
+              - !Sub '${SiteBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-oac'
+        Description: Lets the gym CloudFront distribution read the private gym bucket.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # Runs at the edge before every request.
+  RouterFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-router'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: www to main address, /page to /page/, /page/ to /page/index.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var host = request.headers.host ? request.headers.host.value : '';
+          var uri = request.uri;
+
+          // www.example.com/anything -> example.com/anything, so Google sees one address.
+          if (host.indexOf('www.') === 0) {
+            return redirect('https://' + host.substring(4) + uri + queryString(request.querystring));
+          }
+
+          // /plans -> /plans/ (each page lives in its own folder).
+          var last = uri.substring(uri.lastIndexOf('/') + 1);
+          if (last !== '' && last.indexOf('.') === -1) {
+            return redirect(uri + '/' + queryString(request.querystring));
+          }
+
+          // /plans/ -> /plans/index.html in the bucket.
+          if (uri.charAt(uri.length - 1) === '/') {
+            request.uri = uri + 'index.html';
+          }
+          return request;
+        }
+
+        function redirect(location) {
+          return {
+            statusCode: 301,
+            statusDescription: 'Moved Permanently',
+            headers: {
+              location: { value: location },
+              'cache-control': { value: 'public, max-age=3600' }
+            }
+          };
+        }
+
+        function queryString(qs) {
+          var parts = [];
+          Object.keys(qs || {}).forEach(function (key) {
+            var item = qs[key];
+            var values = item.multiValue ? item.multiValue : [item];
+            values.forEach(function (v) {
+              parts.push(v.value ? key + '=' + v.value : key);
+            });
+          });
+          return parts.length ? '?' + parts.join('&') : '';
+        }
+
+  HeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-headers'
+        Comment: Security headers for the gym website
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: SAMEORIGIN
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - Header: Permissions-Policy
+              Value: camera=(), microphone=(), geolocation=()
+              Override: true
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Pumping Iron Gym website
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # All edge locations, including Mumbai, Delhi, Chennai, Hyderabad, Bengaluru and Kolkata.
+        PriceClass: PriceClass_All
+        DefaultRootObject: index.html
+        Aliases: !If
+          - HasDomain
+          - - !Ref DomainName
+            - !Sub 'www.${DomainName}'
+          - !Ref AWS::NoValue
+        ViewerCertificate: !If
+          - HasDomain
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: site-bucket
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: site-bucket
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # AWS managed "CachingOptimized": follows the Cache-Control set on each file by deploy-site.sh.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref HeadersPolicy
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt RouterFunction.FunctionMetadata.FunctionARN
+        # The bucket answers 403 for a missing file; show the site's 404 page instead.
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 404
+            ResponsePagePath: /404.html
+            ErrorCachingMinTTL: 60
+          - ErrorCode: 404
+            ResponseCode: 404
+            ResponsePagePath: /404.html
+            ErrorCachingMinTTL: 60
+
+Outputs:
+  BucketName:
+    Description: Where the site files go
+    Value: !Ref SiteBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketName'
+  DistributionId:
+    Description: CloudFront distribution (used to refresh the cache after each upload)
+    Value: !Ref Distribution
+    Export:
+      Name: !Sub '${AWS::StackName}-DistributionId'
+  CloudFrontDomain:
+    Description: Point the domain's DNS here at the domain step
+    Value: !GetAtt Distribution.DomainName
+  SiteUrl:
+    Description: Open this to see the site
+    Value: !If
+      - HasDomain
+      - !Sub 'https://${DomainName}/'
+      - !Sub 'https://${Distribution.DomainName}/'
