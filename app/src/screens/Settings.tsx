@@ -1,0 +1,520 @@
+import { useState } from 'preact/hooks';
+import { db, resetSample, signOut } from '../data/store';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, type ImportRow } from '../data/actions';
+import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
+import { Icon } from '../ui/Icon';
+import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
+import { cleanPhone, fmtPhone, rupees, uid, validPhone, plural } from '../lib/format';
+import { parseCsv } from '../lib/csv';
+import { parseLooseDate } from '../lib/dates';
+import type { Batch, Plan, Discount, Staff, Role, Settings as S, TemplateKey } from '../data/types';
+
+type Tab = 'gym' | 'plans' | 'staff' | 'messages' | 'data';
+
+export function Settings() {
+  const [tab, setTab] = useState<Tab>('gym');
+  return (
+    <Page title="Settings" sub="Only the owner sees this">
+      <div class="tabs" role="tablist" aria-label="Settings">
+        {(
+          [
+            ['gym', 'Gym'],
+            ['plans', 'Plans and discounts'],
+            ['staff', 'Staff'],
+            ['messages', 'Messages'],
+            ['data', 'Import and data'],
+          ] as [Tab, string][]
+        ).map(([t, label]) => (
+          <button type="button" role="tab" class="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'gym' && <GymSettings />}
+      {tab === 'plans' && <PlanSettings />}
+      {tab === 'staff' && <StaffSettings />}
+      {tab === 'messages' && <MessageSettings />}
+      {tab === 'data' && <DataSettings />}
+    </Page>
+  );
+}
+
+function GymSettings() {
+  const s = db.value!.settings;
+  const [f, setF] = useState<Pick<S, 'gymName' | 'phone' | 'address' | 'upiId' | 'receiptPrefix' | 'trialFee' | 'inactiveDays'>>({
+    gymName: s.gymName,
+    phone: s.phone,
+    address: s.address,
+    upiId: s.upiId,
+    receiptPrefix: s.receiptPrefix,
+    trialFee: s.trialFee,
+    inactiveDays: s.inactiveDays,
+  });
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  return (
+    <form
+      class="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        saveSettings({ ...f, phone: cleanPhone(f.phone), upiId: f.upiId.trim() });
+        toast('Gym details saved');
+      }}
+    >
+      <div class="grid-2">
+        <Field label="Gym name">{(id) => <input id={id} class="input" value={f.gymName} onInput={(e) => set('gymName', inputValue(e))} />}</Field>
+        <Field label="Gym phone">{(id) => <input id={id} class="input" type="tel" value={f.phone} onInput={(e) => set('phone', inputValue(e))} />}</Field>
+      </div>
+      <Field label="Address on receipts">{(id) => <input id={id} class="input" value={f.address} onInput={(e) => set('address', inputValue(e))} />}</Field>
+      <div class="grid-2">
+        <Field label="UPI ID" hint="Shown to staff when someone pays by UPI, e.g. gymname@okaxis.">
+          {(id, desc) => <input id={id} aria-describedby={desc} class="input" value={f.upiId} onInput={(e) => set('upiId', inputValue(e))} />}
+        </Field>
+        <Field label="Receipt numbers start with" hint={`Next receipt: ${f.receiptPrefix}${String(s.nextReceipt).padStart(4, '0')}`}>
+          {(id, desc) => <input id={id} aria-describedby={desc} class="input" value={f.receiptPrefix} onInput={(e) => set('receiptPrefix', inputValue(e))} />}
+        </Field>
+        <Field label="Trial day fee (₹)">
+          {(id) => <input id={id} class="input" inputMode="numeric" value={f.trialFee} onInput={(e) => set('trialFee', Number(inputValue(e).replace(/\D/g, '')) || 0)} />}
+        </Field>
+        <Field label="Flag members who haven't come in for (days)">
+          {(id) => (
+            <input id={id} class="input" inputMode="numeric" value={f.inactiveDays} onInput={(e) => set('inactiveDays', Math.max(3, Number(inputValue(e).replace(/\D/g, '')) || 10))} />
+          )}
+        </Field>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">
+          Save gym details
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function PlanSettings() {
+  const d = db.value!;
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [disc, setDisc] = useState<Discount | null>(null);
+  return (
+    <div class="stack">
+      <Section
+        title="Plans"
+        aside={
+          <button class="btn btn--sm" type="button" onClick={() => setPlan({ id: uid(), name: '', months: 1, price: 0, active: true })}>
+            <Icon name="plus" size={18} /> Add plan
+          </button>
+        }
+      >
+        <div class="list">
+          {d.plans.map((p) => (
+            <button type="button" class="item" style={{ background: 'none', border: 0, width: '100%', textAlign: 'left', cursor: 'pointer' }} onClick={() => setPlan(p)}>
+              <span class="item__main">
+                <span class="item__title" style={{ display: 'block' }}>
+                  {p.name}
+                </span>
+                <span class="item__sub" style={{ display: 'block' }}>
+                  {plural(p.months, 'month')}
+                  {!p.active && ', hidden'}
+                </span>
+              </span>
+              <span class="num">{rupees(p.price)}</span>
+              <Icon name="edit" size={18} />
+            </button>
+          ))}
+        </div>
+        <p class="small muted">Price changes apply to new plans and renewals. Plans members already have keep their old price.</p>
+      </Section>
+      <Section
+        title="Discounts"
+        aside={
+          <button class="btn btn--sm" type="button" onClick={() => setDisc({ id: uid(), name: '', percent: 10, active: true })}>
+            <Icon name="plus" size={18} /> Add discount
+          </button>
+        }
+      >
+        <div class="list">
+          {d.discounts.map((x) => (
+            <button type="button" class="item" style={{ background: 'none', border: 0, width: '100%', textAlign: 'left', cursor: 'pointer' }} onClick={() => setDisc(x)}>
+              <span class="item__main item__title">
+                {x.name}
+                {!x.active && <span class="muted">, hidden</span>}
+              </span>
+              <span class="num">{x.percent}%</span>
+              <Icon name="edit" size={18} />
+            </button>
+          ))}
+        </div>
+        <p class="small muted">Staff can also give a special discount in rupees, with a reason you can see on the member's plan.</p>
+      </Section>
+      {plan && <PlanSheet plan={plan} onClose={() => setPlan(null)} />}
+      {disc && <DiscountSheet disc={disc} onClose={() => setDisc(null)} />}
+    </div>
+  );
+}
+
+function PlanSheet({ plan, onClose }: { plan: Plan; onClose: () => void }) {
+  const [p, setP] = useState(plan);
+  const valid = p.name.trim() && p.months > 0 && p.price > 0;
+  return (
+    <Sheet open title={plan.name ? `Edit ${plan.name}` : 'New plan'} onClose={onClose}>
+      <Field label="Name">{(id) => <input id={id} class="input" value={p.name} onInput={(e) => setP({ ...p, name: inputValue(e) })} />}</Field>
+      <div class="grid-2">
+        <Field label="Months">
+          {(id) => <input id={id} class="input" inputMode="numeric" value={p.months || ''} onInput={(e) => setP({ ...p, months: Number(inputValue(e).replace(/\D/g, '')) })} />}
+        </Field>
+        <Field label="Price (₹)">
+          {(id) => <input id={id} class="input" inputMode="numeric" value={p.price || ''} onInput={(e) => setP({ ...p, price: Number(inputValue(e).replace(/\D/g, '')) })} />}
+        </Field>
+      </div>
+      <Check label="Offer this plan" checked={p.active} onChange={(v) => setP({ ...p, active: v })} hint="Untick to hide it from new sign-ups." />
+      <button
+        class="btn btn--primary btn--block"
+        type="button"
+        disabled={!valid}
+        onClick={() => {
+          savePlan({ ...p, name: p.name.trim() });
+          toast(`${p.name.trim()} plan saved`);
+          onClose();
+        }}
+      >
+        Save plan
+      </button>
+    </Sheet>
+  );
+}
+
+function DiscountSheet({ disc, onClose }: { disc: Discount; onClose: () => void }) {
+  const [x, setX] = useState(disc);
+  const valid = x.name.trim() && x.percent > 0 && x.percent < 100;
+  return (
+    <Sheet open title={disc.name ? `Edit ${disc.name} discount` : 'New discount'} onClose={onClose}>
+      <div class="grid-2">
+        <Field label="Name" hint="For example: Student, Couple, Diwali offer.">
+          {(id, desc) => <input id={id} aria-describedby={desc} class="input" value={x.name} onInput={(e) => setX({ ...x, name: inputValue(e) })} />}
+        </Field>
+        <Field label="Percent off">
+          {(id) => <input id={id} class="input" inputMode="numeric" value={x.percent || ''} onInput={(e) => setX({ ...x, percent: Number(inputValue(e).replace(/\D/g, '')) })} />}
+        </Field>
+      </div>
+      <Check label="Staff can use this discount" checked={x.active} onChange={(v) => setX({ ...x, active: v })} />
+      <button
+        class="btn btn--primary btn--block"
+        type="button"
+        disabled={!valid}
+        onClick={() => {
+          saveDiscount({ ...x, name: x.name.trim() });
+          toast('Discount saved');
+          onClose();
+        }}
+      >
+        Save discount
+      </button>
+    </Sheet>
+  );
+}
+
+const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', desk: 'Front desk', trainer: 'Trainer' };
+
+function StaffSettings() {
+  const d = db.value!;
+  const [edit, setEdit] = useState<Staff | null>(null);
+  return (
+    <Section
+      title="Staff logins"
+      aside={
+        <button class="btn btn--sm" type="button" onClick={() => setEdit({ id: uid(), name: '', phone: '', role: 'desk', active: true })}>
+          <Icon name="plus" size={18} /> Add staff
+        </button>
+      }
+    >
+      <div class="list">
+        {d.staff.map((s) => (
+          <button type="button" class="item" style={{ background: 'none', border: 0, width: '100%', textAlign: 'left', cursor: 'pointer' }} onClick={() => setEdit(s)}>
+            <span class="item__main">
+              <span class="item__title" style={{ display: 'block' }}>
+                {s.name}
+              </span>
+              <span class="item__sub" style={{ display: 'block' }}>
+                {ROLE_LABEL[s.role]}, {fmtPhone(s.phone)}
+                {!s.active && ', removed'}
+              </span>
+            </span>
+            <Icon name="edit" size={18} />
+          </button>
+        ))}
+      </div>
+      <dl class="facts panel panel--pad small">
+        <dt>Owner</dt>
+        <dd>Everything: income, expenses, reports and these settings.</dd>
+        <dt>Front desk</dt>
+        <dd>Members, check-in, payments, renewals, dues and enquiries. No expenses or profit.</dd>
+        <dt>Trainer</dt>
+        <dd>Members, check-in, training sessions and enquiries. Never sees money.</dd>
+      </dl>
+      <p class="small muted">On AWS, each person signs in with this phone number and their own password.</p>
+      {edit && <StaffSheet staff={edit} onClose={() => setEdit(null)} />}
+    </Section>
+  );
+}
+
+function StaffSheet({ staff, onClose }: { staff: Staff; onClose: () => void }) {
+  const d = db.value!;
+  const [s, setS] = useState(staff);
+  const owners = d.staff.filter((x) => x.role === 'owner' && x.active && x.id !== staff.id).length;
+  const lastOwner = staff.role === 'owner' && owners === 0;
+  const valid = s.name.trim().length > 1 && validPhone(s.phone) && !(lastOwner && (s.role !== 'owner' || !s.active));
+  return (
+    <Sheet open title={staff.name ? `Edit ${staff.name}` : 'Add staff'} onClose={onClose}>
+      <div class="grid-2">
+        <Field label="Name">{(id) => <input id={id} class="input" value={s.name} onInput={(e) => setS({ ...s, name: inputValue(e) })} />}</Field>
+        <Field label="Mobile number">{(id) => <input id={id} class="input" type="tel" value={s.phone} onInput={(e) => setS({ ...s, phone: inputValue(e) })} />}</Field>
+      </div>
+      <Choice<Role>
+        label="Job"
+        value={s.role}
+        options={[
+          { value: 'desk', label: 'Front desk' },
+          { value: 'trainer', label: 'Trainer' },
+          { value: 'owner', label: 'Owner' },
+        ]}
+        onChange={(role) => setS({ ...s, role })}
+      />
+      <Check label="Can use the app" checked={s.active} onChange={(v) => setS({ ...s, active: v })} hint="Untick when someone leaves; their history stays." />
+      {lastOwner && (s.role !== 'owner' || !s.active) && <p class="field__error">Keep at least one owner who can use the app.</p>}
+      <button
+        class="btn btn--primary btn--block"
+        type="button"
+        disabled={!valid}
+        onClick={() => {
+          saveStaff(s);
+          toast(`${s.name.trim()} saved`);
+          onClose();
+        }}
+      >
+        Save
+      </button>
+    </Sheet>
+  );
+}
+
+function MessageSettings() {
+  const d = db.value!;
+  const [key, setKey] = useState<TemplateKey | null>(null);
+  return (
+    <Section title="WhatsApp messages">
+      <p class="muted">
+        These fill in automatically when staff tap a WhatsApp button; staff still press Send. You can write them in Hindi too.
+      </p>
+      <div class="list">
+        {(Object.keys(TEMPLATE_LABELS) as TemplateKey[]).map((k) => (
+          <button type="button" class="item" style={{ background: 'none', border: 0, width: '100%', textAlign: 'left', cursor: 'pointer' }} onClick={() => setKey(k)}>
+            <span class="item__main">
+              <span class="item__title" style={{ display: 'block' }}>
+                {TEMPLATE_LABELS[k]}
+              </span>
+              <span class="item__sub" style={{ display: 'block' }}>
+                {d.settings.templates[k]}
+              </span>
+            </span>
+            <Icon name="edit" size={18} />
+          </button>
+        ))}
+      </div>
+      {key && <TemplateSheet k={key} onClose={() => setKey(null)} />}
+    </Section>
+  );
+}
+
+function TemplateSheet({ k, onClose }: { k: TemplateKey; onClose: () => void }) {
+  const d = db.value!;
+  const [text, setText] = useState(d.settings.templates[k]);
+  return (
+    <Sheet open title={TEMPLATE_LABELS[k]} onClose={onClose}>
+      <Field label="Message" hint="Words in {curly brackets} are filled in: {name} first name, {gym}, {plan}, {start}, {end}, {amount}, {days}, {date}, {fee}.">
+        {(id, desc) => <textarea id={id} aria-describedby={desc} class="textarea" rows={6} value={text} onInput={(e) => setText(inputValue(e))} />}
+      </Field>
+      <div class="row">
+        <button
+          class="btn btn--primary"
+          type="button"
+          onClick={() => {
+            saveSettings({ templates: { ...d.settings.templates, [k]: text } });
+            toast('Message saved');
+            onClose();
+          }}
+        >
+          Save message
+        </button>
+        <button class="btn btn--ghost" type="button" onClick={() => setText(DEFAULT_TEMPLATES[k])}>
+          Use the original wording
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- Import and data ---------- */
+
+const SAMPLE_CSV = 'Name,Phone,Plan,Start date,Paid,Batch\nRamesh Kumar,9812345678,Quarterly,01/10/2026,2800,Morning\nSunita Devi,9876501234,Monthly,15/10/2026,1200,Evening';
+
+function DataSettings() {
+  const d = db.value!;
+  const [text, setText] = useState('');
+  const [rows, setRows] = useState<(ImportRow & { problem?: string })[] | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const read = (csv: string) => {
+    const table = parseCsv(csv);
+    if (!table.length) return setRows([]);
+    const header = table[0]!.map((h) => h.toLowerCase());
+    const col = (...names: string[]) => header.findIndex((h) => names.some((n) => h.includes(n)));
+    const cName = col('name');
+    const cPhone = col('phone', 'mobile');
+    const cPlan = col('plan');
+    const cStart = col('start', 'date');
+    const cPaid = col('paid', 'amount');
+    const cBatch = col('batch', 'time');
+    const existing = new Set(d.members.map((m) => m.phone));
+    setRows(
+      table.slice(1).map((r) => {
+        const planText = (r[cPlan] ?? '').toLowerCase();
+        const plan = d.plans.find((p) => p.name.toLowerCase() === planText || String(p.months) === planText.replace(/\D/g, ''));
+        const phone = cleanPhone(r[cPhone] ?? '');
+        const start = parseLooseDate(r[cStart] ?? '') ?? undefined;
+        const batchText = (r[cBatch] ?? '').toLowerCase();
+        const batch: Batch = batchText.startsWith('e') ? 'evening' : batchText.startsWith('m') ? 'morning' : 'any';
+        const row: ImportRow & { problem?: string } = {
+          name: r[cName] ?? '',
+          phone,
+          planId: plan?.id,
+          start,
+          paid: Number((r[cPaid] ?? '').replace(/\D/g, '')) || undefined,
+          batch,
+        };
+        if (row.name.trim().length < 2) row.problem = 'No name';
+        else if (!validPhone(phone)) row.problem = 'Phone is not 10 digits';
+        else if (existing.has(phone)) row.problem = 'Already a member';
+        else if (r[cPlan] && !plan) row.problem = `Unknown plan "${r[cPlan]}"`;
+        else if (r[cStart] && !start) row.problem = 'Start date not readable';
+        return row;
+      }),
+    );
+  };
+
+  const good = rows?.filter((r) => !r.problem) ?? [];
+  return (
+    <div class="stack">
+      <Section title="Import members from Excel">
+        <ol class="small" style={{ margin: 0, paddingLeft: '20px', display: 'grid', gap: '4px' }}>
+          <li>Put the register in Excel or Google Sheets with these columns: Name, Phone, Plan, Start date, Paid, Batch.</li>
+          <li>Select the rows (with the heading row) and copy them.</li>
+          <li>Paste below, then check the list before importing.</li>
+        </ol>
+        <Field label="Paste rows here" hint={`Example:\n${SAMPLE_CSV.split('\n')[1]}`}>
+          {(id, desc) => (
+            <textarea
+              id={id}
+              aria-describedby={desc}
+              class="textarea"
+              rows={6}
+              value={text}
+              onInput={(e) => {
+                setText(inputValue(e));
+                setRows(null);
+              }}
+            />
+          )}
+        </Field>
+        <div class="row">
+          <button class="btn" type="button" disabled={!text.trim()} onClick={() => read(text)}>
+            Check rows
+          </button>
+          <button class="btn btn--ghost" type="button" onClick={() => (setText(SAMPLE_CSV), setRows(null))}>
+            Fill in an example
+          </button>
+        </div>
+        {rows && (
+          <div class="stack">
+            <p>
+              <strong>{plural(good.length, 'member')}</strong> ready to import
+              {rows.length - good.length > 0 && <>, {plural(rows.length - good.length, 'row')} skipped (see below)</>}.
+            </p>
+            <div class="table-wrap" tabIndex={0} role="region" aria-label="Rows to import">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Plan</th>
+                    <th>Start</th>
+                    <th class="r">Paid</th>
+                    <th>Check</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr>
+                      <td>{r.name}</td>
+                      <td>{r.phone}</td>
+                      <td>{d.plans.find((p) => p.id === r.planId)?.name ?? ''}</td>
+                      <td>{r.start ?? ''}</td>
+                      <td class="r">{r.paid ? rupees(r.paid) : ''}</td>
+                      <td class={r.problem ? 'due' : ''}>{r.problem ?? 'OK'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <button
+                class="btn btn--primary"
+                type="button"
+                disabled={!good.length}
+                onClick={() => {
+                  const n = importMembers(good);
+                  toast(`${plural(n, 'member')} imported`);
+                  setText('');
+                  setRows(null);
+                }}
+              >
+                Import {plural(good.length, 'member')}
+              </button>
+            </div>
+          </div>
+        )}
+      </Section>
+
+      {d.sample && (
+        <Section title="Demo data">
+          <p class="muted">
+            Everything here is sample data saved only in this browser. Reset it to start the demo again with fresh sample members.
+          </p>
+          <div>
+            <button class="btn btn--danger" type="button" onClick={() => setConfirmReset(true)}>
+              Reset sample data
+            </button>
+          </div>
+        </Section>
+      )}
+      <Sheet open={confirmReset} title="Reset the demo?" onClose={() => setConfirmReset(false)}>
+        <p>All changes made in this demo, on this device, are replaced with fresh sample data.</p>
+        <div class="row">
+          <button
+            class="btn btn--danger"
+            type="button"
+            onClick={() => {
+              resetSample();
+              setConfirmReset(false);
+              signOut();
+            }}
+          >
+            Reset sample data
+          </button>
+          <button class="btn btn--ghost" type="button" onClick={() => setConfirmReset(false)}>
+            Keep my changes
+          </button>
+        </div>
+      </Sheet>
+      {!d.members.length && <Empty>No members yet.</Empty>}
+    </div>
+  );
+}

@@ -40,6 +40,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check the desk app (not deployed until AWS is connected)
+        run: npm ci --prefix app && npm --prefix app run check
+
       - name: Sign in to AWS
         if: vars.AWS_DEPLOY_ROLE_ARN != ''
         uses: aws-actions/configure-aws-credentials@v4

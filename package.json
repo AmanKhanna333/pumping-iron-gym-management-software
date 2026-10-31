@@ -11,7 +11,9 @@
     "check": "astro check",
     "preview:files": "astro build && node tools/make-preview.mjs",
     "preview:viewer": "astro build && node tools/make-viewer.mjs",
-    "deploy": "astro build && bash infra/deploy-site.sh dist"
+    "deploy": "astro build && bash infra/deploy-site.sh dist",
+    "app:dev": "npm --prefix app run dev",
+    "app:demo": "npm --prefix app run build:demo"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

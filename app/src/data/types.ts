@@ -1,0 +1,219 @@
+import type { ISODate } from '../lib/dates';
+
+export type Role = 'owner' | 'desk' | 'trainer';
+export type PayMode = 'cash' | 'upi' | 'card';
+export type Batch = 'morning' | 'evening' | 'any';
+
+export interface Staff {
+  id: string;
+  name: string;
+  phone: string;
+  role: Role;
+  active: boolean;
+}
+
+export interface Plan {
+  id: string;
+  name: string;
+  months: number;
+  price: number;
+  active: boolean;
+}
+
+export interface Discount {
+  id: string;
+  name: string;
+  percent: number;
+  active: boolean;
+}
+
+export type TemplateKey =
+  | 'remind7'
+  | 'remind3'
+  | 'remindToday'
+  | 'remindAfter'
+  | 'dues'
+  | 'receipt'
+  | 'welcome'
+  | 'missYou'
+  | 'enquiry'
+  | 'trial';
+
+export interface Settings {
+  gymName: string;
+  phone: string;
+  address: string;
+  upiId: string;
+  receiptPrefix: string;
+  nextReceipt: number;
+  nextMemberNo: number;
+  trialFee: number;
+  inactiveDays: number;
+  templates: Record<TemplateKey, string>;
+}
+
+export interface Note {
+  id: string;
+  at: string; // ISO date-time
+  by: string; // staff name
+  text: string;
+}
+
+export interface Health {
+  injuries?: string;
+  bp?: boolean;
+  diabetes?: boolean;
+  heart?: boolean;
+  other?: string;
+  doctorNote?: boolean;
+}
+
+export interface Member {
+  id: string;
+  no: number;
+  name: string;
+  phone: string;
+  gender?: 'male' | 'female' | 'other';
+  dob?: ISODate;
+  address?: string;
+  emergencyName?: string;
+  emergencyPhone?: string;
+  idType?: string;
+  idNumber?: string;
+  goal?: string;
+  batch: Batch;
+  photo?: string; // small JPEG data URL in the demo; a file in S3 once on AWS
+  health: Health;
+  consentAt?: string;
+  notes: Note[];
+  joinedOn: ISODate;
+  createdBy: string;
+  sample?: boolean;
+}
+
+export interface Pause {
+  from: ISODate;
+  to: ISODate;
+  reason: string;
+  by: string;
+}
+
+export interface MembershipDiscount {
+  label: string;
+  percent?: number;
+  amount: number;
+  reason?: string;
+  by: string;
+}
+
+export interface Membership {
+  id: string;
+  memberId: string;
+  planId: string;
+  planName: string;
+  months: number;
+  listPrice: number;
+  discount?: MembershipDiscount;
+  price: number; // what the member owes for this plan
+  start: ISODate;
+  end: ISODate; // moves later when the membership is paused
+  pauses: Pause[];
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface PtPackage {
+  id: string;
+  memberId: string;
+  sessions: number;
+  used: ISODate[];
+  price: number;
+  start: ISODate;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface PaymentFor {
+  kind: 'plan' | 'pt' | 'trial' | 'other';
+  refId?: string;
+  label: string;
+}
+
+export interface Payment {
+  id: string;
+  receiptNo: string;
+  memberId?: string;
+  enquiryId?: string;
+  payerName: string;
+  payerPhone?: string;
+  for: PaymentFor;
+  amount: number;
+  mode: PayMode;
+  at: string;
+  date: ISODate;
+  by: string;
+  note?: string;
+}
+
+export type EnquiryStatus = 'new' | 'called' | 'trial' | 'joined' | 'lost';
+export type EnquirySource = 'website' | 'walk-in' | 'phone';
+
+export interface Enquiry {
+  id: string;
+  name: string;
+  phone: string;
+  goal?: string;
+  preferredTime?: string;
+  source: EnquirySource;
+  status: EnquiryStatus;
+  nextCall?: ISODate;
+  trialDate?: ISODate;
+  trialPaid?: boolean;
+  log: Note[];
+  createdAt: string;
+  memberId?: string;
+  sample?: boolean;
+}
+
+export interface CheckIn {
+  id: string;
+  personId: string;
+  kind: 'member' | 'staff';
+  at: string;
+  date: ISODate;
+}
+
+export interface Expense {
+  id: string;
+  date: ISODate;
+  category: string;
+  amount: number;
+  mode: PayMode;
+  note?: string;
+  by: string;
+}
+
+export interface ReminderSent {
+  memberId: string;
+  end: ISODate; // which membership end the reminder was about
+  stage: TemplateKey;
+  at: string;
+  by: string;
+}
+
+export interface DB {
+  version: 1;
+  sample: boolean;
+  settings: Settings;
+  staff: Staff[];
+  plans: Plan[];
+  discounts: Discount[];
+  members: Member[];
+  memberships: Membership[];
+  pt: PtPackage[];
+  payments: Payment[];
+  enquiries: Enquiry[];
+  checkins: CheckIn[];
+  expenses: Expense[];
+  reminders: ReminderSent[];
+}

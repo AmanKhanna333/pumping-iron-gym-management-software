@@ -5,3 +5,5 @@ dist/
 *.log
 .env
 preview/
+app/node_modules/
+app/demo/

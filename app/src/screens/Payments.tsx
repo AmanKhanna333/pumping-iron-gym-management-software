@@ -1,0 +1,513 @@
+import { useMemo, useState } from 'preact/hooks';
+import { db, me } from '../data/store';
+import { viewOf, openDues, index, balanceOf } from '../data/derive';
+import { startMembership, recordPayment, addPt, priceWithDiscount, type DiscountChoice } from '../data/actions';
+import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, toast, WaButton, inputValue } from '../ui/kit';
+import { Icon } from '../ui/Icon';
+import { NotFound } from './MemberProfile';
+import { go, href } from '../router';
+import { addDays, fmtDate, planEnd, today, fmtTime, daysBetween } from '../lib/dates';
+import { cleanPhone, fmtPhone, rupees } from '../lib/format';
+import { firstName, memberVars, memberWa, message } from '../lib/messages';
+import { waLink } from '../lib/whatsapp';
+import { receiptPdf, shareFile } from '../lib/pdf';
+import type { PayMode } from '../data/types';
+import { MODE_LABEL } from '../data/defaults';
+
+const MODES = (Object.keys(MODE_LABEL) as PayMode[]).map((m) => ({ value: m, label: MODE_LABEL[m] }));
+
+function UpiHint({ mode }: { mode: PayMode }) {
+  const upi = db.value!.settings.upiId;
+  if (mode !== 'upi') return null;
+  return (
+    <p class="small muted">
+      {upi ? (
+        <>
+          Ask them to pay to <strong>{upi}</strong>, and check it arrived before saving.
+        </>
+      ) : (
+        'Ask them to scan the gym’s UPI QR at the desk, and check it arrived before saving.'
+      )}
+    </p>
+  );
+}
+
+/* ---------- Start or renew a plan ---------- */
+
+export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
+  const d = db.value!;
+  const v = viewOf(d, id);
+  const plans = d.plans.filter((p) => p.active);
+  const discounts = d.discounts.filter((x) => x.active);
+  const [planId, setPlanId] = useState(v?.current?.planId && plans.some((p) => p.id === v.current!.planId) ? v.current.planId : plans[0]?.id ?? '');
+  const defaultStart = v?.lastEnd && v.lastEnd >= today() ? addDays(v.lastEnd, 1) : today();
+  const [start, setStart] = useState(defaultStart);
+  const [disc, setDisc] = useState<string>(v?.current?.discount?.percent ? discounts.find((x) => v.current!.discount!.label.startsWith(x.name))?.id ?? 'none' : 'none');
+  const [special, setSpecial] = useState('');
+  const [reason, setReason] = useState('');
+  const [mode, setMode] = useState<PayMode>('cash');
+  const plan = plans.find((p) => p.id === planId);
+  const choice: DiscountChoice =
+    disc === 'none' ? { kind: 'none' } : disc === 'special' ? { kind: 'custom', amount: Number(special) || 0, reason } : { kind: 'preset', discountId: disc };
+  const priced = plan ? priceWithDiscount(d, plan, choice) : { price: 0 };
+  const [amount, setAmount] = useState<string | null>(null);
+  const pay = amount === null ? priced.price : Math.max(0, Number(amount) || 0);
+  const [tried, setTried] = useState(false);
+  if (!v) return <NotFound />;
+
+  const errors = {
+    special: disc === 'special' && (!(Number(special) > 0) || !reason.trim()) ? 'Enter the discount in rupees and the reason.' : '',
+    amount: pay > priced.price ? `That's more than the plan price (${rupees(priced.price)}).` : '',
+  };
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    setTried(true);
+    if (!plan || errors.special || errors.amount) return;
+    const ms = startMembership({ memberId: id, planId: plan.id, start, discount: choice });
+    if (pay > 0) {
+      const p = recordPayment({
+        memberId: id,
+        payerName: v.member.name,
+        payerPhone: v.member.phone,
+        for: { kind: 'plan', refId: ms.id, label: `${ms.planName} plan` },
+        amount: pay,
+        mode,
+      });
+      go(`/receipt/${p.id}${isNew ? '?welcome=1' : ''}`, true);
+    } else {
+      toast(`${plan.name} plan started. ${rupees(priced.price)} is due.`);
+      go(`/m/${id}`, true);
+    }
+  };
+
+  return (
+    <Page title={isNew ? 'Choose a plan' : v.memberships.length ? 'Renew plan' : 'Start a plan'} sub={v.member.name} backTo={`/m/${id}`}>
+      <form class="form" onSubmit={submit} noValidate>
+        <Section title="Plan">
+          <div class="tiles" role="radiogroup" aria-label="Plan">
+            {plans.map((p) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={p.id === planId}
+                class="tile"
+                style={{
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  borderColor: p.id === planId ? 'var(--yellow)' : undefined,
+                  boxShadow: p.id === planId ? 'inset 0 0 0 1px var(--yellow)' : undefined,
+                }}
+                onClick={() => setPlanId(p.id)}
+              >
+                <span class="tile__label">{p.name}</span>
+                <span class="tile__value tile__value--money">{rupees(p.price)}</span>
+                <span class="tile__foot">{p.months === 1 ? '1 month' : `${p.months} months`}</span>
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Dates">
+          <div class="grid-2">
+            <Field label="Starts on" hint={v.lastEnd && v.lastEnd >= today() ? `Their current plan ends ${fmtDate(v.lastEnd)}, so this starts the day after.` : undefined}>
+              {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={start} onInput={(e) => setStart(inputValue(e))} />}
+            </Field>
+            <div class="field">
+              <span class="field__label">Ends on</span>
+              <p class="num" style={{ fontSize: '1.5rem', paddingTop: '6px' }}>
+                {plan ? fmtDate(planEnd(start, plan.months)) : ''}
+              </p>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Discount">
+          <Choice
+            label="Discount"
+            hideLabel
+            value={disc}
+            options={[
+              { value: 'none', label: 'No discount' },
+              ...discounts.map((x) => ({ value: x.id, label: `${x.name} ${x.percent}%` })),
+              { value: 'special', label: 'Special' },
+            ]}
+            onChange={(x) => setDisc(x)}
+          />
+          {disc === 'special' && (
+            <div class="grid-2">
+              <Field label="Discount (₹)" error={tried ? errors.special : ''}>
+                {(fid) => <input id={fid} class="input" inputMode="numeric" value={special} onInput={(e) => setSpecial(inputValue(e).replace(/\D/g, ''))} />}
+              </Field>
+              <Field label="Reason" hint="The owner sees who gave it and why.">
+                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={reason} onInput={(e) => setReason(inputValue(e))} />}
+              </Field>
+            </div>
+          )}
+        </Section>
+
+        <div class="panel panel--pad row">
+          <span class="grow">
+            Plan price
+            {priced.discount && (
+              <span class="small muted" style={{ display: 'block' }}>
+                {rupees(plan!.price)} minus {priced.discount.label} ({rupees(priced.discount.amount)})
+              </span>
+            )}
+          </span>
+          <span class="num" style={{ fontSize: '2rem' }}>
+            {rupees(priced.price)}
+          </span>
+        </div>
+
+        <Section title="Payment now">
+          <div class="grid-2">
+            <Field
+              label="Amount paid now (₹)"
+              error={tried ? errors.amount : ''}
+              hint={pay < priced.price ? `${rupees(priced.price - pay)} will show as due.` : 'Paid in full.'}
+            >
+              {(fid, desc) => (
+                <input
+                  id={fid}
+                  aria-describedby={desc}
+                  class="input"
+                  inputMode="numeric"
+                  value={amount ?? String(priced.price)}
+                  onInput={(e) => setAmount(inputValue(e).replace(/\D/g, ''))}
+                />
+              )}
+            </Field>
+            <Choice label="Paid by" value={mode} options={MODES} onChange={setMode} />
+          </div>
+          <UpiHint mode={mode} />
+        </Section>
+
+        <div class="form__actions">
+          <button class="btn btn--primary btn--lg" type="submit" disabled={!plan}>
+            {pay > 0 ? `Start plan and take ${rupees(pay)}` : 'Start plan, pay later'}
+          </button>
+        </div>
+      </form>
+    </Page>
+  );
+}
+
+/* ---------- Take a payment ---------- */
+
+export function PayFlow({ id }: { id: string }) {
+  const d = db.value!;
+  const v = viewOf(d, id);
+  const dues = v ? openDues(d, id) : [];
+  const [target, setTarget] = useState<string>(dues[0]?.id ?? 'other');
+  const [label, setLabel] = useState('');
+  const item = dues.find((x) => x.id === target);
+  const [amount, setAmount] = useState<string | null>(null);
+  const pay = amount === null ? item?.owed ?? 0 : Math.max(0, Number(amount) || 0);
+  const [mode, setMode] = useState<PayMode>('cash');
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  if (!v) return <NotFound />;
+
+  const errors = {
+    label: target === 'other' && !label.trim() ? 'Say what this payment is for.' : '',
+    amount: !(pay > 0) ? 'Enter the amount received.' : item && pay > item.owed ? `Only ${rupees(item.owed)} is due on this.` : '',
+  };
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    setTried(true);
+    if (errors.label || errors.amount) return;
+    const p = recordPayment({
+      memberId: id,
+      payerName: v.member.name,
+      payerPhone: v.member.phone,
+      for: item ? { kind: item.kind, refId: item.id, label: item.label } : { kind: 'other', label: label.trim() },
+      amount: pay,
+      mode,
+      note: note.trim() || undefined,
+    });
+    go(`/receipt/${p.id}`, true);
+  };
+
+  return (
+    <Page title="Take payment" sub={v.member.name} backTo={`/m/${id}`}>
+      <form class="form" onSubmit={submit} noValidate>
+        <Section title="For">
+          <div class="list" role="radiogroup" aria-label="Payment for">
+            {dues.map((x) => (
+              <label class="item" style={{ cursor: 'pointer' }}>
+                <input type="radio" name="for" checked={target === x.id} onChange={() => (setTarget(x.id), setAmount(null))} style={{ width: '20px', height: '20px', accentColor: 'var(--yellow)' }} />
+                <span class="item__main">
+                  <span class="item__title" style={{ display: 'block' }}>
+                    {x.label}
+                  </span>
+                  <span class="item__sub" style={{ display: 'block' }}>
+                    {rupees(x.price)} in total
+                  </span>
+                </span>
+                <span class="num due">{rupees(x.owed)} due</span>
+              </label>
+            ))}
+            <label class="item" style={{ cursor: 'pointer' }}>
+              <input type="radio" name="for" checked={target === 'other'} onChange={() => (setTarget('other'), setAmount(''))} style={{ width: '20px', height: '20px', accentColor: 'var(--yellow)' }} />
+              <span class="item__main item__title">Something else</span>
+            </label>
+          </div>
+          {target === 'other' && (
+            <Field label="What it's for" hint="For example: locker, diet chart, shaker." error={tried ? errors.label : ''}>
+              {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={label} onInput={(e) => setLabel(inputValue(e))} />}
+            </Field>
+          )}
+          {!dues.length && <p class="small muted">Nothing is due for {firstName(v.member.name)}. To renew, use Renew on their page.</p>}
+        </Section>
+
+        <div class="grid-2">
+          <Field label="Amount received (₹)" error={tried ? errors.amount : ''}>
+            {(fid, desc) => (
+              <input id={fid} aria-describedby={desc} class="input" inputMode="numeric" value={amount ?? String(item?.owed ?? '')} onInput={(e) => setAmount(inputValue(e).replace(/\D/g, ''))} />
+            )}
+          </Field>
+          <Choice label="Paid by" value={mode} options={MODES} onChange={setMode} />
+        </div>
+        <UpiHint mode={mode} />
+        <Field label="Note (optional)">{(fid) => <input id={fid} class="input" value={note} onInput={(e) => setNote(inputValue(e))} />}</Field>
+        <div class="form__actions">
+          <button class="btn btn--primary btn--lg" type="submit">
+            Save payment{pay > 0 ? ` of ${rupees(pay)}` : ''}
+          </button>
+        </div>
+      </form>
+    </Page>
+  );
+}
+
+/** Pick who is paying, with people who owe money first. */
+export function PayPicker() {
+  const d = db.value!;
+  const [q, setQ] = useState('');
+  const { list } = index(d);
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const digits = cleanPhone(q);
+    const found = needle
+      ? list.filter((v) => v.member.name.toLowerCase().includes(needle) || (digits.length >= 3 && v.member.phone.includes(digits)))
+      : list.filter((v) => v.balance > 0 || (v.daysLeft !== undefined && v.daysLeft <= 7 && v.daysLeft >= -30));
+    return [...found].sort((a, b) => b.balance - a.balance);
+  }, [d, q]);
+  return (
+    <Page title="Take payment" sub="Who is paying?" backTo="/">
+      <label class="visually-hidden" for="pay-search">
+        Search members
+      </label>
+      <input id="pay-search" class="input input--search" type="search" placeholder="Name or phone" value={q} onInput={(e) => setQ(inputValue(e))} />
+      {!q && <p class="small muted">Showing members who owe money or whose plan ends soon. Search for anyone else.</p>}
+      {rows.length ? (
+        <div class="list">
+          {rows.map((v) => (
+            <a class="item" href={href(v.balance > 0 ? `/m/${v.member.id}/pay` : `/m/${v.member.id}/plan`)}>
+              <Avatar member={v.member} />
+              <span class="item__main">
+                <span class="item__title" style={{ display: 'block' }}>
+                  {v.member.name}
+                </span>
+                <span class="item__sub" style={{ display: 'block' }}>
+                  {v.balance > 0 ? 'Pay a balance' : 'Renew'}
+                </span>
+              </span>
+              <span class="item__end">
+                <StatusPill status={v.status} />
+                {v.balance > 0 && <span class="due small num">{rupees(v.balance)} due</span>}
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <Empty>No member matches.</Empty>
+      )}
+    </Page>
+  );
+}
+
+/* ---------- Personal training package ---------- */
+
+export function PtForm({ id }: { id: string }) {
+  const d = db.value!;
+  const v = viewOf(d, id);
+  const [sessions, setSessions] = useState('12');
+  const [price, setPrice] = useState('');
+  const [start, setStart] = useState(today());
+  const [amount, setAmount] = useState<string | null>(null);
+  const [mode, setMode] = useState<PayMode>('cash');
+  const [tried, setTried] = useState(false);
+  if (!v) return <NotFound />;
+  const total = Number(price) || 0;
+  const pay = amount === null ? total : Number(amount) || 0;
+  const errors = {
+    sessions: !(Number(sessions) > 0) ? 'Enter how many sessions.' : '',
+    price: !(total > 0) ? 'Enter the package price.' : '',
+    amount: pay > total ? 'More than the package price.' : '',
+  };
+  const submit = (e: Event) => {
+    e.preventDefault();
+    setTried(true);
+    if (errors.sessions || errors.price || errors.amount) return;
+    const p = addPt({ memberId: id, sessions: Number(sessions), price: total, start });
+    if (pay > 0) {
+      const pm = recordPayment({
+        memberId: id,
+        payerName: v.member.name,
+        payerPhone: v.member.phone,
+        for: { kind: 'pt', refId: p.id, label: `Personal training, ${p.sessions} sessions` },
+        amount: pay,
+        mode,
+      });
+      go(`/receipt/${pm.id}`, true);
+    } else {
+      toast('Personal training added');
+      go(`/m/${id}`, true);
+    }
+  };
+  return (
+    <Page title="Personal training" sub={v.member.name} backTo={`/m/${id}`}>
+      <form class="form" onSubmit={submit} noValidate>
+        <p class="muted">One-to-one coaching with a diet plan. The trainer marks each session used on the member's page.</p>
+        <div class="grid-2">
+          <Field label="Number of sessions" error={tried ? errors.sessions : ''}>
+            {(fid) => <input id={fid} class="input" inputMode="numeric" value={sessions} onInput={(e) => setSessions(inputValue(e).replace(/\D/g, ''))} />}
+          </Field>
+          <Field label="Package price (₹)" error={tried ? errors.price : ''}>
+            {(fid) => <input id={fid} class="input" inputMode="numeric" value={price} onInput={(e) => setPrice(inputValue(e).replace(/\D/g, ''))} />}
+          </Field>
+          <Field label="Starts on">{(fid) => <input id={fid} class="input" type="date" value={start} onInput={(e) => setStart(inputValue(e))} />}</Field>
+          <Field label="Paid now (₹)" error={tried ? errors.amount : ''} hint={total && pay < total ? `${rupees(total - pay)} will show as due.` : undefined}>
+            {(fid, desc) => (
+              <input id={fid} aria-describedby={desc} class="input" inputMode="numeric" value={amount ?? price} onInput={(e) => setAmount(inputValue(e).replace(/\D/g, ''))} />
+            )}
+          </Field>
+        </div>
+        <Choice label="Paid by" value={mode} options={MODES} onChange={setMode} />
+        <UpiHint mode={mode} />
+        <div class="form__actions">
+          <button class="btn btn--primary btn--lg" type="submit">
+            Add personal training
+          </button>
+        </div>
+      </form>
+    </Page>
+  );
+}
+
+/* ---------- Receipt ---------- */
+
+export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
+  const d = db.value!;
+  const p = d.payments.find((x) => x.id === id);
+  const [busy, setBusy] = useState(false);
+  if (!p) return <NotFound />;
+  const member = p.memberId ? d.members.find((m) => m.id === p.memberId) : undefined;
+  const v = member ? viewOf(d, member.id) : undefined;
+  const ref = p.for.refId ? [...d.memberships, ...d.pt].find((x) => x.id === p.for.refId) : undefined;
+  const balance = ref ? balanceOf(d, ref) : 0;
+  const text = message(d, 'receipt', {
+    name: p.payerName,
+    receipt: p.receiptNo,
+    date: fmtDate(p.date),
+    item: p.for.label,
+    amount: p.amount.toLocaleString('en-IN'),
+    mode: MODE_LABEL[p.mode],
+    balance: balance.toLocaleString('en-IN'),
+  });
+  const sample = member?.sample ?? (p.enquiryId ? d.enquiries.find((e) => e.id === p.enquiryId)?.sample : false);
+  const wa = waLink(sample ? undefined : p.payerPhone, text);
+  const backTo = member ? `/m/${member.id}` : p.enquiryId ? `/e/${p.enquiryId}` : '/money';
+
+  const sharePdf = async () => {
+    setBusy(true);
+    try {
+      const blob = await receiptPdf(d, p, balance);
+      const r = await shareFile(blob, `${p.receiptNo}.pdf`, `Receipt ${p.receiptNo} from ${d.settings.gymName}`);
+      if (r === 'downloaded') toast('Receipt PDF saved. Attach it in WhatsApp.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page title={`Receipt ${p.receiptNo}`} sub={`${rupees(p.amount)} received`} backTo={backTo}>
+      <div class="receipt">
+        <p class="num" style={{ fontSize: '1.25rem', fontWeight: 700, letterSpacing: '0.03em' }}>
+          {d.settings.gymName.toUpperCase()}
+        </p>
+        <p class="small" style={{ color: '#5d574f' }}>
+          {d.settings.address}, {fmtPhone(d.settings.phone)}
+        </p>
+        <hr />
+        <dl class="facts">
+          <dt>Receipt</dt>
+          <dd>{p.receiptNo}</dd>
+          <dt>Date</dt>
+          <dd>
+            {fmtDate(p.date)}, {fmtTime(p.at)}
+          </dd>
+          <dt>From</dt>
+          <dd>{p.payerName}</dd>
+          <dt>For</dt>
+          <dd>{p.for.label}</dd>
+          <dt>Paid by</dt>
+          <dd>{MODE_LABEL[p.mode]}</dd>
+          {p.note && (
+            <>
+              <dt>Note</dt>
+              <dd>{p.note}</dd>
+            </>
+          )}
+        </dl>
+        <hr />
+        <div class="row">
+          <span class="grow" style={{ fontWeight: 700 }}>
+            Amount paid
+          </span>
+          <span class="num" style={{ fontSize: '1.75rem', fontWeight: 700 }}>
+            {rupees(p.amount)}
+          </span>
+        </div>
+        <div class="row small">
+          <span class="grow">Balance left</span>
+          <span class="num">{rupees(balance)}</span>
+        </div>
+        <p class="small" style={{ color: '#5d574f', marginTop: '12px' }}>
+          Received by {p.by}
+        </p>
+      </div>
+
+      <div class="row">
+        <WaButton href={wa} label="Send receipt on WhatsApp" />
+        <button class="btn" type="button" onClick={sharePdf} disabled={busy}>
+          <Icon name="share" size={18} /> {busy ? 'Making PDF…' : 'Share as PDF'}
+        </button>
+      </div>
+      {welcome && v && v.current && (
+        <div class="panel panel--pad stack">
+          <strong>Welcome {firstName(v.member.name)} to the gym</strong>
+          <p class="small muted">Sends their plan dates and the gym timings.</p>
+          <div>
+            <WaButton href={memberWa(v.member, message(d, 'welcome', memberVars(v)))} label="Send welcome message" />
+          </div>
+        </div>
+      )}
+      <p class="small muted">Email receipts start once the app is on AWS.</p>
+      <div class="row">
+        {member && (
+          <a class="btn" href={href(`/m/${member.id}`)}>
+            Go to {firstName(member.name)}'s page
+          </a>
+        )}
+        <a class="btn btn--ghost" href={href('/')}>
+          Done
+        </a>
+      </div>
+      {me.value && daysBetween(p.date, today()) > 0 && <p class="small muted">This payment was taken on {fmtDate(p.date)}.</p>}
+    </Page>
+  );
+}

@@ -1,0 +1,25 @@
+{
+  "name": "pumping-iron-gym-app",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/mukta": "^5.3.0",
+    "@fontsource/oswald": "^5.3.0",
+    "@preact/signals": "^2.11.4",
+    "jspdf": "^4.2.1",
+    "preact": "^11.1.1"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

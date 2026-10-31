@@ -1,0 +1,390 @@
+/** Everything staff can do. Each action changes the data in one step. */
+import { commit, byName } from './store';
+import type {
+  Batch,
+  CheckIn,
+  DB,
+  Discount,
+  Enquiry,
+  EnquirySource,
+  EnquiryStatus,
+  Expense,
+  Health,
+  Member,
+  Membership,
+  MembershipDiscount,
+  PayMode,
+  Payment,
+  PaymentFor,
+  Plan,
+  PtPackage,
+  Settings,
+  Staff,
+  TemplateKey,
+} from './types';
+import { addDays, daysBetween, nowISO, planEnd, today, type ISODate } from '../lib/dates';
+import { cleanPhone, uid } from '../lib/format';
+
+export interface MemberInput {
+  name: string;
+  phone: string;
+  gender?: Member['gender'];
+  dob?: ISODate;
+  address?: string;
+  emergencyName?: string;
+  emergencyPhone?: string;
+  idType?: string;
+  idNumber?: string;
+  goal?: string;
+  batch: Batch;
+  photo?: string;
+  health: Health;
+  consent: boolean;
+}
+
+const clean = (m: MemberInput) => ({
+  ...m,
+  name: m.name.trim().replace(/\s+/g, ' '),
+  phone: cleanPhone(m.phone),
+  emergencyPhone: m.emergencyPhone ? cleanPhone(m.emergencyPhone) : undefined,
+});
+
+export function addMember(input: MemberInput, joinedOn = today()): Member {
+  return commit((d) => {
+    const { consent, ...rest } = clean(input);
+    const m: Member = {
+      ...rest,
+      id: uid(),
+      no: d.settings.nextMemberNo++,
+      consentAt: consent ? nowISO() : undefined,
+      notes: [],
+      joinedOn,
+      createdBy: byName(),
+    };
+    d.members.push(m);
+    return m;
+  });
+}
+
+export function updateMember(id: string, input: MemberInput) {
+  commit((d) => {
+    const m = d.members.find((x) => x.id === id);
+    if (!m) return;
+    const { consent, ...rest } = clean(input);
+    Object.assign(m, rest);
+    if (consent && !m.consentAt) m.consentAt = nowISO();
+    if (!consent) m.consentAt = undefined;
+  });
+}
+
+export function addNote(memberId: string, text: string) {
+  commit((d) => {
+    d.members.find((x) => x.id === memberId)?.notes.unshift({ id: uid(), at: nowISO(), by: byName(), text: text.trim() });
+  });
+}
+
+export function deleteNote(memberId: string, noteId: string) {
+  commit((d) => {
+    const m = d.members.find((x) => x.id === memberId);
+    if (m) m.notes = m.notes.filter((n) => n.id !== noteId);
+  });
+}
+
+export type DiscountChoice =
+  | { kind: 'none' }
+  | { kind: 'preset'; discountId: string }
+  | { kind: 'custom'; amount: number; reason: string };
+
+export function priceWithDiscount(d: DB, plan: Plan, choice: DiscountChoice): { price: number; discount?: MembershipDiscount } {
+  if (choice.kind === 'preset') {
+    const disc = d.discounts.find((x) => x.id === choice.discountId);
+    if (!disc) return { price: plan.price };
+    const amount = Math.round((plan.price * disc.percent) / 100);
+    return {
+      price: plan.price - amount,
+      discount: { label: `${disc.name} ${disc.percent}%`, percent: disc.percent, amount, by: byName() },
+    };
+  }
+  if (choice.kind === 'custom' && choice.amount > 0) {
+    const amount = Math.min(plan.price, Math.round(choice.amount));
+    return { price: plan.price - amount, discount: { label: 'Special discount', amount, reason: choice.reason.trim(), by: byName() } };
+  }
+  return { price: plan.price };
+}
+
+export function startMembership(args: { memberId: string; planId: string; start: ISODate; discount: DiscountChoice }): Membership {
+  return commit((d) => {
+    const plan = d.plans.find((p) => p.id === args.planId)!;
+    const { price, discount } = priceWithDiscount(d, plan, args.discount);
+    const ms: Membership = {
+      id: uid(),
+      memberId: args.memberId,
+      planId: plan.id,
+      planName: plan.name,
+      months: plan.months,
+      listPrice: plan.price,
+      discount,
+      price,
+      start: args.start,
+      end: planEnd(args.start, plan.months),
+      pauses: [],
+      createdAt: nowISO(),
+      createdBy: byName(),
+    };
+    d.memberships.push(ms);
+    return ms;
+  });
+}
+
+/** Pausing pushes the end date (and any later plan) back by the days paused. */
+export function pauseMembership(membershipId: string, from: ISODate, to: ISODate, reason: string) {
+  commit((d) => {
+    const ms = d.memberships.find((x) => x.id === membershipId);
+    if (!ms) return;
+    const days = daysBetween(from, to) + 1;
+    const oldEnd = ms.end;
+    ms.pauses.push({ from, to, reason: reason.trim(), by: byName() });
+    ms.end = addDays(ms.end, days);
+    for (const later of d.memberships) {
+      if (later.memberId === ms.memberId && later.id !== ms.id && later.start > oldEnd) {
+        later.start = addDays(later.start, days);
+        later.end = addDays(later.end, days);
+      }
+    }
+  });
+}
+
+export function addPt(args: { memberId: string; sessions: number; price: number; start: ISODate }): PtPackage {
+  return commit((d) => {
+    const p: PtPackage = { id: uid(), ...args, used: [], createdAt: nowISO(), createdBy: byName() };
+    d.pt.push(p);
+    return p;
+  });
+}
+
+export function usePtSession(ptId: string, undo = false) {
+  commit((d) => {
+    const p = d.pt.find((x) => x.id === ptId);
+    if (!p) return;
+    if (undo) p.used.pop();
+    else if (p.used.length < p.sessions) p.used.push(today());
+  });
+}
+
+export function recordPayment(args: {
+  memberId?: string;
+  enquiryId?: string;
+  payerName: string;
+  payerPhone?: string;
+  for: PaymentFor;
+  amount: number;
+  mode: PayMode;
+  date?: ISODate;
+  note?: string;
+}): Payment {
+  return commit((d) => {
+    const s = d.settings;
+    const p: Payment = {
+      id: uid(),
+      receiptNo: `${s.receiptPrefix}${String(s.nextReceipt++).padStart(4, '0')}`,
+      ...args,
+      amount: Math.round(args.amount),
+      at: nowISO(),
+      date: args.date ?? today(),
+      by: byName(),
+    };
+    d.payments.push(p);
+    if (args.enquiryId && args.for.kind === 'trial') {
+      const e = d.enquiries.find((x) => x.id === args.enquiryId);
+      if (e) e.trialPaid = true;
+    }
+    return p;
+  });
+}
+
+/* ---------- Enquiries ---------- */
+
+export function addEnquiry(args: {
+  name: string;
+  phone: string;
+  goal?: string;
+  preferredTime?: string;
+  source: EnquirySource;
+  nextCall?: ISODate;
+  note?: string;
+}): Enquiry {
+  return commit((d) => {
+    const e: Enquiry = {
+      id: uid(),
+      name: args.name.trim(),
+      phone: cleanPhone(args.phone),
+      goal: args.goal,
+      preferredTime: args.preferredTime,
+      source: args.source,
+      status: 'new',
+      nextCall: args.nextCall,
+      log: args.note?.trim() ? [{ id: uid(), at: nowISO(), by: byName(), text: args.note.trim() }] : [],
+      createdAt: nowISO(),
+    };
+    d.enquiries.push(e);
+    return e;
+  });
+}
+
+export function updateEnquiry(id: string, patch: Partial<Pick<Enquiry, 'status' | 'nextCall' | 'trialDate' | 'memberId' | 'trialPaid'>>, note?: string) {
+  commit((d) => {
+    const e = d.enquiries.find((x) => x.id === id);
+    if (!e) return;
+    Object.assign(e, patch);
+    if (note?.trim()) e.log.unshift({ id: uid(), at: nowISO(), by: byName(), text: note.trim() });
+  });
+}
+
+export const ENQUIRY_STATUS_LABEL: Record<EnquiryStatus, string> = {
+  new: 'New',
+  called: 'Called',
+  trial: 'Trial booked',
+  joined: 'Joined',
+  lost: 'Not joining',
+};
+
+/* ---------- Check-in ---------- */
+
+/** Returns the earlier check-in if this person already checked in within the last 3 hours. */
+export function checkIn(personId: string, kind: CheckIn['kind']): { done: CheckIn; already: boolean } {
+  return commit((d) => {
+    const recent = d.checkins
+      .filter((c) => c.personId === personId && c.kind === kind)
+      .find((c) => Date.now() - new Date(c.at).getTime() < 3 * 3600_000);
+    if (recent) return { done: recent, already: true };
+    const c: CheckIn = { id: uid(), personId, kind, at: nowISO(), date: today() };
+    d.checkins.push(c);
+    return { done: c, already: false };
+  });
+}
+
+export function undoCheckIn(id: string) {
+  commit((d) => {
+    d.checkins = d.checkins.filter((c) => c.id !== id);
+  });
+}
+
+/* ---------- Money ---------- */
+
+export function addExpense(args: Omit<Expense, 'id' | 'by'>) {
+  commit((d) => {
+    d.expenses.push({ ...args, id: uid(), by: byName(), amount: Math.round(args.amount) });
+  });
+}
+
+export function deleteExpense(id: string) {
+  commit((d) => {
+    d.expenses = d.expenses.filter((e) => e.id !== id);
+  });
+}
+
+/* ---------- Reminders ---------- */
+
+export function markReminder(memberId: string, end: ISODate, stage: TemplateKey) {
+  commit((d) => {
+    d.reminders.push({ memberId, end, stage, at: nowISO(), by: byName() });
+  });
+}
+
+/* ---------- Settings ---------- */
+
+export function saveSettings(patch: Partial<Settings>) {
+  commit((d) => {
+    Object.assign(d.settings, patch);
+  });
+}
+
+export function savePlan(plan: Plan) {
+  commit((d) => {
+    const i = d.plans.findIndex((p) => p.id === plan.id);
+    if (i >= 0) d.plans[i] = plan;
+    else d.plans.push(plan);
+  });
+}
+
+export function saveDiscount(disc: Discount) {
+  commit((d) => {
+    const i = d.discounts.findIndex((x) => x.id === disc.id);
+    if (i >= 0) d.discounts[i] = disc;
+    else d.discounts.push(disc);
+  });
+}
+
+export function saveStaff(s: Staff) {
+  commit((d) => {
+    const i = d.staff.findIndex((x) => x.id === s.id);
+    const clean = { ...s, phone: cleanPhone(s.phone), name: s.name.trim() };
+    if (i >= 0) d.staff[i] = clean;
+    else d.staff.push(clean);
+  });
+}
+
+/* ---------- Import ---------- */
+
+export interface ImportRow {
+  name: string;
+  phone: string;
+  planId?: string;
+  start?: ISODate;
+  paid?: number;
+  batch: Batch;
+}
+
+/** Adds members from a spreadsheet. Rows with a plan and start date also get that plan (and a payment, if paid). */
+export function importMembers(rows: ImportRow[]): number {
+  return commit((d) => {
+    for (const r of rows) {
+      const m: Member = {
+        id: uid(),
+        no: d.settings.nextMemberNo++,
+        name: r.name.trim(),
+        phone: cleanPhone(r.phone),
+        batch: r.batch,
+        health: {},
+        notes: [],
+        joinedOn: r.start ?? today(),
+        createdBy: byName(),
+      };
+      d.members.push(m);
+      const plan = r.planId ? d.plans.find((p) => p.id === r.planId) : undefined;
+      if (plan && r.start) {
+        const ms: Membership = {
+          id: uid(),
+          memberId: m.id,
+          planId: plan.id,
+          planName: plan.name,
+          months: plan.months,
+          listPrice: plan.price,
+          price: plan.price,
+          start: r.start,
+          end: planEnd(r.start, plan.months),
+          pauses: [],
+          createdAt: nowISO(),
+          createdBy: byName(),
+        };
+        d.memberships.push(ms);
+        if (r.paid && r.paid > 0) {
+          d.payments.push({
+            id: uid(),
+            receiptNo: `${d.settings.receiptPrefix}${String(d.settings.nextReceipt++).padStart(4, '0')}`,
+            memberId: m.id,
+            payerName: m.name,
+            for: { kind: 'plan', refId: ms.id, label: `${plan.name} plan` },
+            amount: Math.min(r.paid, plan.price),
+            mode: 'cash',
+            at: nowISO(),
+            date: r.start,
+            by: byName(),
+            note: 'Imported from the register',
+          });
+        }
+      }
+    }
+    return rows.length;
+  });
+}

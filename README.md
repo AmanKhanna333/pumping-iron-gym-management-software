@@ -31,6 +31,10 @@ npm run preview:viewer  # makes preview/pumping-iron-gym-viewer.html: the whole 
 
 The `preview/` folder (14 pages, English and Hindi in `preview/hi/`) is only for looking at the design, for example zipped and sent to the owner. All links, the quick menu and the language switch work from disk. The single viewer file is easiest to send by WhatsApp or open inside apps that can't open a zip. Upload `dist/` to the real host, not these.
 
+## Desk app for the owner and staff
+
+The `app/` folder holds the gym management web app (members, payments, renewals, check-in, enquiries, money). It is a working demo with sample data for now, and goes live at `/app/` once it's connected to AWS. See [`app/README.md`](app/README.md).
+
 ## Where to change things
 
 | To change… | Edit this file |
