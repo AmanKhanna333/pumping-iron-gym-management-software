@@ -52,6 +52,11 @@ jobs:
 
       - name: Upload to S3 and refresh CloudFront
         if: vars.AWS_DEPLOY_ROLE_ARN != ''
+        env:
+          # Set when the bucket and distribution were made in the console (no CloudFormation stack to read).
+          SITE_BUCKET: ${{ vars.SITE_BUCKET }}
+          DISTRIBUTION_ID: ${{ vars.DISTRIBUTION_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
         run: bash infra/deploy-site.sh dist
 
       - name: AWS not connected yet
