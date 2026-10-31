@@ -165,10 +165,14 @@ Resources:
             IncludeSubdomains: false
             Preload: false
             Override: true
+          # Tested against every page and the desk app: own files, inline styles, data: images, the Google map, WhatsApp form.
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src https://www.google.com; frame-ancestors 'self'; form-action 'self' https://wa.me; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
+            Override: true
         CustomHeadersConfig:
           Items:
             - Header: Permissions-Policy
-              Value: camera=(), microphone=(), geolocation=()
+              Value: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
               Override: true
 
   Distribution:
