@@ -2,6 +2,7 @@
 import Photo from '../Photo.astro';
 import MoreLink from '../MoreLink.astro';
 import { photoNames } from '../../data/gym';
+import { findPhoto } from '../../lib/photos';
 import { strings, pagePath, type Lang } from '../../lib/site';
 
 interface Props {
@@ -10,11 +11,15 @@ interface Props {
   showHead?: boolean;
   /** Show a link to The Gym page (used on the home page). */
   more?: boolean;
+  /** Which set of floor photos: the home page's or The Gym page's (falls back to the home ones). */
+  photoSet?: 'home' | 'gym';
 }
-const { lang, showHead = true, more = false } = Astro.props;
+const { lang, showHead = true, more = false, photoSet = 'home' } = Astro.props;
 const all = strings[lang];
 const s = all.floors;
-const photos = [photoNames.strength, photoNames.cardio, photoNames.terrace];
+const home = [photoNames.strength, photoNames.cardio, photoNames.terrace];
+const gymPage = [photoNames.strengthGym, photoNames.cardioGym, photoNames.terraceGym];
+const photos = photoSet === 'gym' ? gymPage.map((name, i) => (findPhoto(name) ? name : home[i]!)) : home;
 ---
 <section id="floors" class="section section--dark2 floors grid-bg" aria-labelledby="floors-title">
   <div class="container">

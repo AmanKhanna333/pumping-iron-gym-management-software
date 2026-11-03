@@ -17,6 +17,10 @@ interface Props {
   eager?: boolean;
   /** Image drifts slower than the page while scrolling. */
   parallax?: boolean;
+  /** Which part of the photo stays in view when the box crops it (CSS object-position), e.g. "20% 50%". */
+  position?: string;
+  /** Box shape from this width up, when it differs from `ratio` (e.g. taller on laptops). */
+  wideRatio?: string;
   class?: string;
 }
 const {
@@ -28,19 +32,39 @@ const {
   widths = [400, 640, 960, 1280],
   eager = false,
   parallax = false,
+  position,
+  wideRatio,
   class: className,
 } = Astro.props;
 const image = findPhoto(name);
+
+// The box crops the photo ("cover"). When the photo is wider than the box, only part of its width shows,
+// so ask the browser for a bigger file to keep that part sharp. Parallax zooms in a further 16%.
+const aspect = (r: string) => {
+  const [w, h] = r.split('/').map((n) => parseFloat(n));
+  return w && h ? w / h : 4 / 3;
+};
+const narrowest = Math.min(aspect(ratio), wideRatio ? aspect(wideRatio) : Infinity);
+const zoom = (image ? Math.max(1, image.width / image.height / narrowest) : 1) * (parallax ? 1.16 : 1);
+const scaleLength = (len: string) => len.replace(/(\d+(?:\.\d+)?)(px|vw)/g, (_, n: string, unit: string) => `${Math.round(parseFloat(n) * zoom)}${unit}`);
+const scaledSizes = sizes
+  .split(',')
+  .map((entry) => entry.replace(/^(\s*\([^)]*\)\s*)?(.*)$/, (_, cond: string | undefined, len: string) => (cond ?? '') + scaleLength(len)))
+  .join(',');
+const scaledWidths = image
+  ? [...new Set([...widths, ...widths.map((w) => Math.round(w * zoom)), image.width])].filter((w) => w <= image.width).sort((a, b) => a - b)
+  : widths;
+const style = [`aspect-ratio: ${ratio}`, position ? `--pos: ${position}` : '', wideRatio ? `--wide-ratio: ${wideRatio}` : ''].filter(Boolean).join('; ');
 ---
-<figure class:list={['photo', className]} style={`aspect-ratio: ${ratio}`}>
+<figure class:list={['photo', className, { 'photo--wide-ratio': !!wideRatio }]} style={style}>
   {
     image ? (
       <Picture
         src={image}
         alt={alt}
         formats={['avif', 'webp']}
-        widths={widths.filter((w) => w <= image.width)}
-        sizes={sizes}
+        widths={scaledWidths}
+        sizes={scaledSizes}
         loading={eager ? 'eager' : 'lazy'}
         fetchpriority={eager ? 'high' : undefined}
         decoding="async"
@@ -68,6 +92,12 @@ const image = findPhoto(name);
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: var(--pos, 50% 50%);
+  }
+  @media (min-width: 960px) {
+    .photo--wide-ratio {
+      aspect-ratio: var(--wide-ratio) !important;
+    }
   }
   .photo-placeholder {
     position: absolute;

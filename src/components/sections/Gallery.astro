@@ -22,7 +22,7 @@ const s = all.gallery;
           <li class:list={['gallery__item lift', { 'gallery__item--wide': i === 0 }]}>
             <Photo
               name={name}
-              alt={fill(s.alt, { n: i + 1 })}
+              alt={s.alts[i] ?? fill(s.alt, { n: i + 1 })}
               placeholder={all.ui.photoComing}
               ratio={i === 0 ? '16 / 9' : '1 / 1'}
               sizes={i === 0 ? '(min-width: 900px) 780px, 100vw' : '(min-width: 900px) 380px, 50vw'}

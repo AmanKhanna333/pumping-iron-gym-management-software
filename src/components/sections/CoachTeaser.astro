@@ -4,6 +4,7 @@ import Icon from '../Icon.astro';
 import Photo from '../Photo.astro';
 import MoreLink from '../MoreLink.astro';
 import { photoNames } from '../../data/gym';
+import { findPhoto } from '../../lib/photos';
 import { strings, pagePath, type Lang } from '../../lib/site';
 
 interface Props {
@@ -12,13 +13,14 @@ interface Props {
 const { lang } = Astro.props;
 const all = strings[lang];
 const s = all.coach;
+const own = !!findPhoto(photoNames.coachHome);
 ---
 <section class="section coach-teaser grid-bg" aria-labelledby="coach-teaser-title">
   <div class="container coach-teaser__grid">
     <div class="coach-teaser__media reveal">
       <Photo
-        name={photoNames.coach}
-        alt={s.photoAlt}
+        name={own ? photoNames.coachHome : photoNames.coach}
+        alt={own ? s.teaserPhotoAlt : s.photoAlt}
         placeholder={all.ui.photoComing}
         ratio="4 / 5"
         sizes="(min-width: 960px) 420px, 100vw"

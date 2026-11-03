@@ -101,5 +101,11 @@ export const photoNames = {
   cardio: 'floor-cardio',
   terrace: 'floor-terrace',
   coach: 'coach',
+  /** Home page "Meet your coach" (falls back to `coach`). */
+  coachHome: 'coach-home',
+  /** The Gym page shows its own floor photos where they exist (falls back to the home page ones). */
+  strengthGym: 'floor-strength-gym',
+  cardioGym: 'floor-cardio-gym',
+  terraceGym: 'floor-terrace-gym',
   gallery: ['gallery-1', 'gallery-2', 'gallery-3', 'gallery-4', 'gallery-5', 'gallery-6'],
 } as const;

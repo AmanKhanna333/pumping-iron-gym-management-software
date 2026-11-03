@@ -2,6 +2,7 @@
 import Icon from '../Icon.astro';
 import Photo from '../Photo.astro';
 import { gym, photoNames } from '../../data/gym';
+import { findPhoto } from '../../lib/photos';
 import { strings, fill, hoursLine, waLink, telLink, type Lang } from '../../lib/site';
 
 interface Props {
@@ -9,6 +10,9 @@ interface Props {
 }
 const { lang } = Astro.props;
 const s = strings[lang];
+// A wide group photo keeps a landscape box on laptops too; a tall one gets the taller box.
+const heroPhoto = findPhoto(photoNames.hero);
+const heroWide = !heroPhoto || heroPhoto.width / heroPhoto.height > 1.2;
 ---
 <section class="hero grid-bg" aria-labelledby="hero-title">
   <span class="hero__bg-word" aria-hidden="true">IRON</span>
@@ -21,6 +25,8 @@ const s = strings[lang];
         alt={s.hero.photoAlt}
         placeholder={s.ui.photoComing}
         ratio="4 / 3"
+        wideRatio={heroWide ? '4 / 3' : '4 / 5'}
+        position="22% 50%"
         sizes="(min-width: 960px) 560px, 100vw"
         widths={[480, 720, 960, 1280]}
         eager
@@ -266,9 +272,6 @@ const s = strings[lang];
     }
     .hero__text {
       order: -1;
-    }
-    .hero__media :global(.photo) {
-      aspect-ratio: 4 / 5 !important;
     }
     .hero__card {
       left: -28px;

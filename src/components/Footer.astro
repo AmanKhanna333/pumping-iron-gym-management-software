@@ -95,6 +95,7 @@ const addressLine = [a.street, a.town, a.postalCode].filter(Boolean).join(', ');
       <p>{fill(s.footer.rights, vars(lang))}</p>
       <div class="footer__links">
         <a href={alternates[other]} hreflang={other} lang={other} data-lang-switch={other}>{s.ui.switchTo}</a>
+        <a href="/app/" rel="nofollow">{s.footer.staff}</a>
         <a href="#main">
           {s.ui.backToTop}
           <Icon name="arrowUp" size={16} />

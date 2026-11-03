@@ -189,7 +189,7 @@ const en = {
     text: 'Strength, cardio and calisthenics across three floors. Everyone welcome at every timing.',
     ctaTrial: 'Book a ₹{fee} trial day',
     ctaCall: 'Call {phone}',
-    photoAlt: 'The strength floor at Pumping Iron Gym',
+    photoAlt: 'Members flexing their backs on the strength floor',
     card: { label: 'Trial day', value: '₹{fee}', note: 'No admission fee' },
     badgesLabel: 'Facilities',
     badges: ['AC', 'CCTV', 'Inverter backup', "Ladies' changing room", 'Parking'],
@@ -294,6 +294,7 @@ const en = {
     name: 'Anil Singh',
     role: 'Owner and coach',
     photoAlt: 'Anil Singh, owner and coach of Pumping Iron Gym',
+    teaserPhotoAlt: 'Anil Singh talking with two members at the front desk',
     bio: 'Sport has shaped Anil Singh since he was young. In 2025 he opened Pumping Iron because no gym in town offered good machines. His aim is simple: make fitness a habit for everyone in town.',
     quote: 'Some people collect cars and bikes. We collect gym equipment.',
     stats: [
@@ -337,6 +338,14 @@ const en = {
     eyebrow: 'Gallery',
     title: 'Inside Pumping Iron',
     alt: 'Inside Pumping Iron Gym, photo {n}',
+    alts: [
+      'Leg press, power rack and colour bumper plates on the strength floor',
+      'The strength floor under the cross-shaped ceiling light',
+      'Cable crossover and cardio bikes beside the mirror wall',
+      'A biceps pose at the functional trainer',
+      'Gymnastic rings hanging from the monkey bars on the terrace',
+      'Rings and monkey bars on the terrace at sunset',
+    ],
   },
   reviews: {
     eyebrow: 'Reviews',
@@ -413,6 +422,7 @@ const en = {
     privacy: 'Enquiry details are used only to reply to you and are never shared.',
     rules: 'Refunds and pauses only in serious cases, such as illness, as decided by the owner.',
     rights: '© {year} Pumping Iron Gym',
+    staff: 'Staff login',
   },
   notFound: {
     title: 'Page not found',
