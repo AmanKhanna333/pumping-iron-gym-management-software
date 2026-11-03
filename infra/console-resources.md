@@ -24,5 +24,8 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | Cognito groups | `owner` (1), `desk` (2), `trainer` (3) |
 | S3 bucket (member photos) | `pumping-iron-desk-photos-2026`, private, CORS: GET/PUT from the CloudFront address |
 | DynamoDB table | `pumping-iron-desk`, keys `pk` + `sk` (strings), on-demand, deletion protection, PITR 35 days |
+| Lambda function | `pumping-iron-desk-api`, Node.js 22.x, arm64, 512 MB, 15 s, handler `index.handler`, code from `api/` (`npm --prefix api run build` makes the zip) |
+| Lambda settings | `TABLE=pumping-iron-desk`, `PHOTOS_BUCKET=pumping-iron-desk-photos-2026`, `USER_POOL_ID=ap-south-1_GtOsQSgUm` |
+| Lambda role permission | inline policy `pumping-iron-desk-api-access`: the table, `members/*` in the photos bucket, staff-login admin actions on the user pool |
 
 These values are also in `app/src/config.ts`.
