@@ -20,5 +20,8 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | --- | --- |
 | Cognito user pool | `ap-south-1_GtOsQSgUm` (sign in with phone number) |
 | Cognito app client | `141iu4orfs39inqntatu84il8n` (single-page app, no secret) |
+| Cognito settings | No public sign-up, no self-service recovery (the owner resets passwords), no MFA, deletion protection on |
+| Cognito groups | `owner` (1), `desk` (2), `trainer` (3) |
+| DynamoDB table | `pumping-iron-desk`, keys `pk` + `sk` (strings), on-demand, deletion protection, PITR 35 days |
 
 These values are also in `app/src/config.ts`.

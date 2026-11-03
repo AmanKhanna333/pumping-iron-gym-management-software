@@ -8,6 +8,8 @@ export const AWS_CONFIG = {
   userPoolId: 'ap-south-1_GtOsQSgUm',
   /** Cognito app client for this single-page app (no client secret). */
   userPoolClientId: '141iu4orfs39inqntatu84il8n',
+  /** DynamoDB table holding all the gym's records (on-demand, point-in-time recovery on). */
+  table: 'pumping-iron-desk',
   /** API Gateway address, once it exists. */
   apiUrl: '',
 } as const;
