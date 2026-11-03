@@ -1,0 +1,512 @@
+/**
+ * Pumping Iron Desk API: one Lambda behind API Gateway (HTTP API, Cognito JWT authorizer).
+ *
+ *   GET  /health          table reachable (used by the console test; no login needed)
+ *   GET  /bootstrap       everything the signed-in person may see, plus who they are
+ *   POST /sync            save changed records (checked against the person's role)
+ *   POST /photo-url       a 5-minute link to upload a member photo to S3
+ *   POST /staff           add or change a staff member and their login (owner only)
+ *   POST /staff/password  set a temporary password for a staff member (owner only)
+ *   GET  /audit           recent changes: who did what (owner only)
+ *
+ * Data lives in one DynamoDB table (keys pk + sk). Each record is { pk: collection, sk: key, data }.
+ */
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import {
+  CognitoIdentityProviderClient,
+  AdminCreateUserCommand,
+  AdminAddUserToGroupCommand,
+  AdminRemoveUserFromGroupCommand,
+  AdminSetUserPasswordCommand,
+  AdminDisableUserCommand,
+  AdminEnableUserCommand,
+  AdminUpdateUserAttributesCommand,
+} from '@aws-sdk/client-cognito-identity-provider';
+import { COLLECTIONS, COLLECTION_NAMES, keyOf, checkinMonth, type CollectionName } from '../../app/src/data/collections';
+import { defaultSettings, DEFAULT_PLANS, DEFAULT_DISCOUNTS } from '../../app/src/data/defaults';
+import type { Role, Settings, Staff } from '../../app/src/data/types';
+
+const TABLE = process.env.TABLE ?? 'pumping-iron-desk';
+const BUCKET = process.env.PHOTOS_BUCKET ?? '';
+const POOL = process.env.USER_POOL_ID ?? '';
+const CHECKIN_MONTHS = Number(process.env.CHECKIN_MONTHS ?? 5);
+
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
+const s3 = new S3Client({});
+const cognito = new CognitoIdentityProviderClient({});
+
+type Rec = Record<string, any>;
+interface StaffRecord extends Staff {
+  cognitoUsername?: string;
+}
+interface Caller {
+  sub: string;
+  role: Role;
+  phone: string;
+  username: string;
+  name?: string;
+}
+interface Event {
+  rawPath?: string;
+  body?: string | null;
+  isBase64Encoded?: boolean;
+  requestContext?: { http?: { method?: string }; authorizer?: { jwt?: { claims?: Record<string, unknown> } } };
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const reply = (statusCode: number, body: unknown) => ({
+  statusCode,
+  headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+  body: JSON.stringify(body),
+});
+
+export async function handler(event: Event) {
+  try {
+    const method = event.requestContext?.http?.method ?? 'GET';
+    const path = '/' + (event.rawPath ?? '/').split('/').filter(Boolean).filter((p) => p !== 'api').join('/');
+    if (method === 'OPTIONS') return reply(204, {});
+    if (path === '/health') return reply(200, await health());
+    const who = caller(event);
+    const body = parseBody(event);
+    switch (`${method} ${path}`) {
+      case 'GET /bootstrap':
+        return reply(200, await bootstrap(who));
+      case 'POST /sync':
+        return reply(200, await sync(who, body));
+      case 'POST /photo-url':
+        return reply(200, await photoUrl(who, body));
+      case 'POST /staff':
+        return reply(200, await saveStaff(who, body));
+      case 'POST /staff/password':
+        return reply(200, await setPassword(who, body));
+      case 'GET /audit':
+        return reply(200, await audit(who));
+    }
+    return reply(404, { error: `No such address: ${method} ${path}` });
+  } catch (e) {
+    if (e instanceof HttpError) return reply(e.status, { error: e.message });
+    console.error(e);
+    return reply(500, { error: 'Something went wrong on the server. Please try again.' });
+  }
+}
+
+/* ---------- Who is calling ---------- */
+
+function caller(event: Event): Caller {
+  const claims = event.requestContext?.authorizer?.jwt?.claims ?? {};
+  const sub = String(claims.sub ?? '');
+  if (!sub) throw new HttpError(401, 'Please sign in again.');
+  const raw = claims['cognito:groups'];
+  // API Gateway passes the groups list as a string like "[owner desk]".
+  const groups = Array.isArray(raw) ? raw.map(String) : String(raw ?? '').replace(/[[\]"]/g, '').split(/[\s,]+/).filter(Boolean);
+  const role: Role | null = groups.includes('owner') ? 'owner' : groups.includes('desk') ? 'desk' : groups.includes('trainer') ? 'trainer' : null;
+  if (!role) throw new HttpError(403, "Your login isn't set up yet. Ask the owner to add you as staff.");
+  return {
+    sub,
+    role,
+    phone: String(claims.phone_number ?? '').replace(/^\+91/, ''),
+    username: String(claims['cognito:username'] ?? sub),
+    name: claims.name ? String(claims.name) : undefined,
+  };
+}
+
+function parseBody(event: Event): Rec {
+  if (!event.body) return {};
+  try {
+    return JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body);
+  } catch {
+    throw new HttpError(400, 'The request was not valid JSON.');
+  }
+}
+
+/* ---------- Table helpers ---------- */
+
+async function getItem(pk: string, sk: string): Promise<Rec | undefined> {
+  const r = await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk, sk } }));
+  return r.Item?.data as Rec | undefined;
+}
+
+async function putItem(pk: string, sk: string, data: Rec, by: string) {
+  await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk, sk, data, updatedAt: new Date().toISOString(), updatedBy: by } }));
+}
+
+async function queryAll(pk: string): Promise<Rec[]> {
+  const out: Rec[] = [];
+  let start: Record<string, unknown> | undefined;
+  do {
+    const r = await ddb.send(
+      new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': pk }, ExclusiveStartKey: start }),
+    );
+    for (const it of r.Items ?? []) out.push(it.data as Rec);
+    start = r.LastEvaluatedKey;
+  } while (start);
+  return out;
+}
+
+/** Next number in a running sequence (member numbers, receipt numbers). Safe when two phones save at once. */
+async function nextNumber(name: 'member' | 'receipt'): Promise<number> {
+  const r = await ddb.send(
+    new UpdateCommand({
+      TableName: TABLE,
+      Key: { pk: 'counter', sk: name },
+      UpdateExpression: 'ADD n :one',
+      ExpressionAttributeValues: { ':one': 1 },
+      ReturnValues: 'UPDATED_NEW',
+    }),
+  );
+  return Number(r.Attributes?.n ?? 1);
+}
+
+async function currentNumber(name: 'member' | 'receipt'): Promise<number> {
+  const r = await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: 'counter', sk: name } }));
+  return Number(r.Item?.n ?? 0);
+}
+
+const pkFor = (c: CollectionName, rec: Rec) => (c === 'checkin' ? checkinMonth(String(rec.date ?? '')) : c);
+
+async function writeAudit(who: Caller, by: string, action: string, c: string, key: string) {
+  const at = new Date().toISOString();
+  await ddb.send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: { pk: `audit#${at.slice(0, 7)}`, sk: `${at}#${Math.random().toString(36).slice(2, 8)}`, data: { at, by, role: who.role, action, c, key } },
+    }),
+  );
+}
+
+/* ---------- Health ---------- */
+
+async function health() {
+  const setup = { table: TABLE, photos: BUCKET || 'missing PHOTOS_BUCKET', logins: POOL || 'missing USER_POOL_ID' };
+  try {
+    await currentNumber('member');
+  } catch (e) {
+    const name = (e as { name?: string }).name ?? 'Error';
+    const hint =
+      name === 'AccessDeniedException'
+        ? 'The function is not allowed to read the table yet: add the inline permission to its role.'
+        : name === 'ResourceNotFoundException'
+          ? `No table called ${TABLE} in this region: check the TABLE setting and the region.`
+          : 'The function could not reach the table.';
+    return { ok: false, problem: name, hint, ...setup };
+  }
+  return { ok: !!BUCKET && !!POOL, ...setup };
+}
+
+/* ---------- Bootstrap: who am I, and everything I may see ---------- */
+
+async function loadMe(who: Caller): Promise<StaffRecord> {
+  let me = (await getItem('staff', who.sub)) as StaffRecord | undefined;
+  if (!me) {
+    // First sign-in of someone added in the AWS console: make their staff record.
+    me = {
+      id: who.sub,
+      name: who.name || (who.role === 'owner' ? 'Owner' : 'Staff member'),
+      phone: who.phone,
+      role: who.role,
+      active: true,
+      cognitoUsername: who.username,
+    };
+    await putItem('staff', who.sub, me, me.name);
+  } else if (me.role !== who.role) {
+    me = { ...me, role: who.role };
+    await putItem('staff', who.sub, me, me.name);
+  }
+  if (!me.active) throw new HttpError(403, 'This login has been switched off. Ask the owner.');
+  return me;
+}
+
+async function ensureSetup(by: string): Promise<Settings> {
+  let settings = (await getItem('settings', 'gym')) as Settings | undefined;
+  if (!settings) {
+    const { nextReceipt: _r, nextMemberNo: _m, ...rest } = defaultSettings();
+    settings = { ...rest, nextReceipt: 1, nextMemberNo: 1 };
+    await putItem('settings', 'gym', rest, by);
+    await Promise.all([...DEFAULT_PLANS.map((p) => putItem('plan', p.id, p, by)), ...DEFAULT_DISCOUNTS.map((x) => putItem('discount', x.id, x, by))]);
+  }
+  return settings;
+}
+
+const monthsBack = (n: number) => {
+  const out: string[] = [];
+  const d = new Date();
+  for (let i = 0; i < n; i++) {
+    const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+    out.push(m.toISOString().slice(0, 7));
+  }
+  return out;
+};
+
+async function bootstrap(who: Caller) {
+  const me = await loadMe(who);
+  const settings = await ensureSetup(me.name);
+  const role = who.role;
+  const want = (c: CollectionName) => (c === 'expense' ? role === 'owner' : c === 'payment' || c === 'reminder' ? role !== 'trainer' : true);
+  const out: Rec = { version: 1, sample: false };
+  await Promise.all(
+    COLLECTION_NAMES.filter((c) => c !== 'checkin').map(async (c) => {
+      out[COLLECTIONS[c]] = want(c) ? await queryAll(c) : [];
+    }),
+  );
+  out.checkins = (await Promise.all(monthsBack(CHECKIN_MONTHS).map((m) => queryAll(`checkin#${m}`)))).flat();
+  const [members, receipts] = await Promise.all([currentNumber('member'), currentNumber('receipt')]);
+  out.settings = { ...settings, nextMemberNo: members + 1, nextReceipt: receipts + 1 };
+
+  // Trainers never see money: prices are zeroed before they leave the server.
+  if (role === 'trainer') {
+    out.memberships = out.memberships.map((m: Rec) => ({ ...m, listPrice: 0, price: 0, discount: undefined }));
+    out.pt = out.pt.map((p: Rec) => ({ ...p, price: 0 }));
+    out.plans = out.plans.map((p: Rec) => ({ ...p, price: 0 }));
+  }
+  out.staff = out.staff.map(({ cognitoUsername: _c, ...s }: Rec) => s);
+
+  // Photos stay private; the app gets links that work for 6 hours.
+  if (BUCKET) {
+    await Promise.all(
+      out.members.map(async (m: Rec) => {
+        delete m.photo;
+        if (m.photoKey) m.photo = await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: m.photoKey }), { expiresIn: 6 * 3600 });
+      }),
+    );
+  }
+  const { cognitoUsername: _c, ...meOut } = me;
+  return { me: meOut, db: out, serverTime: new Date().toISOString() };
+}
+
+/* ---------- Sync: save changes ---------- */
+
+const WRITE: Record<Role, CollectionName[]> = {
+  owner: ['member', 'membership', 'pt', 'payment', 'enquiry', 'checkin', 'expense', 'reminder', 'plan', 'discount'],
+  desk: ['member', 'membership', 'pt', 'payment', 'enquiry', 'checkin', 'reminder'],
+  trainer: ['member', 'pt', 'enquiry', 'checkin'],
+};
+const DELETE: Record<Role, CollectionName[]> = {
+  owner: ['member', 'membership', 'pt', 'payment', 'enquiry', 'checkin', 'expense', 'reminder', 'plan', 'discount'],
+  desk: ['checkin', 'reminder'],
+  trainer: ['checkin'],
+};
+
+interface SyncBody {
+  puts?: { c: CollectionName; rec: Rec }[];
+  deletes?: { c: CollectionName; rec: Rec }[];
+  settings?: Settings;
+}
+
+async function sync(who: Caller, body: SyncBody) {
+  const me = await loadMe(who);
+  const puts = Array.isArray(body.puts) ? body.puts : [];
+  const deletes = Array.isArray(body.deletes) ? body.deletes : [];
+  if (puts.length + deletes.length > 200) throw new HttpError(400, 'Too many changes at once.');
+  const saved: { c: CollectionName; rec: Rec }[] = [];
+  const removed: { c: CollectionName; key: string }[] = [];
+  const refused: { c: string; key: string; reason: string }[] = [];
+  let settingsOut: Settings | undefined;
+
+  for (const { c, rec } of puts) {
+    const key = rec && COLLECTION_NAMES.includes(c) ? keyOf(c, rec) : '';
+    if (!key) {
+      refused.push({ c, key, reason: 'Not a known kind of record.' });
+      continue;
+    }
+    if (c === 'staff' || !WRITE[who.role].includes(c)) {
+      refused.push({ c, key, reason: 'Your login cannot change this.' });
+      continue;
+    }
+    if (JSON.stringify(rec).length > 300_000) {
+      refused.push({ c, key, reason: 'Too large to save.' });
+      continue;
+    }
+    const pk = pkFor(c, rec);
+    let data: Rec = { ...rec };
+    if (c === 'member') {
+      const old = await getItem(pk, key);
+      delete data.photo; // links are made fresh on each load; only photoKey is stored
+      delete data.sample;
+      data.no = old ? old.no : await nextNumber('member');
+    } else if (c === 'payment') {
+      const old = await getItem(pk, key);
+      if (old && who.role !== 'owner') {
+        refused.push({ c, key, reason: 'Only the owner can change a saved payment.' });
+        continue;
+      }
+      if (old) data.receiptNo = old.receiptNo;
+      else {
+        const s = (await getItem('settings', 'gym')) as Settings | undefined;
+        data.receiptNo = `${s?.receiptPrefix ?? 'PIG-'}${String(await nextNumber('receipt')).padStart(4, '0')}`;
+        data.by = me.name;
+      }
+    } else if (c === 'pt' && who.role === 'trainer') {
+      const old = await getItem(pk, key);
+      if (!old) {
+        refused.push({ c, key, reason: 'Only the owner or front desk can add a training package.' });
+        continue;
+      }
+      data = { ...old, used: Array.isArray(rec.used) ? rec.used.slice(0, Number(old.sessions) || 0) : old.used };
+    } else if (c === 'expense') {
+      data.by = me.name;
+    }
+    await putItem(pk, key, data, me.name);
+    await writeAudit(who, me.name, 'save', c, key);
+    saved.push({ c, rec: data });
+  }
+
+  for (const { c, rec } of deletes) {
+    const key = rec && COLLECTION_NAMES.includes(c) ? keyOf(c, rec) : '';
+    if (!key || !DELETE[who.role].includes(c)) {
+      refused.push({ c, key, reason: 'Your login cannot remove this.' });
+      continue;
+    }
+    await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: pkFor(c, rec), sk: key } }));
+    await writeAudit(who, me.name, 'remove', c, key);
+    removed.push({ c, key });
+  }
+
+  if (body.settings) {
+    if (who.role !== 'owner') refused.push({ c: 'settings', key: 'gym', reason: 'Only the owner can change settings.' });
+    else {
+      const { nextReceipt: _r, nextMemberNo: _m, ...rest } = body.settings;
+      await putItem('settings', 'gym', rest, me.name);
+      await writeAudit(who, me.name, 'save', 'settings', 'gym');
+      const [members, receipts] = await Promise.all([currentNumber('member'), currentNumber('receipt')]);
+      settingsOut = { ...(rest as Settings), nextMemberNo: members + 1, nextReceipt: receipts + 1 };
+    }
+  }
+  return { saved, removed, refused, settings: settingsOut };
+}
+
+/* ---------- Photos ---------- */
+
+async function photoUrl(who: Caller, body: Rec) {
+  await loadMe(who);
+  if (!BUCKET) throw new HttpError(500, 'The photo bucket is not set up yet.');
+  const memberId = String(body.memberId ?? '').replace(/[^\w-]/g, '');
+  if (!memberId) throw new HttpError(400, 'Which member is this photo for?');
+  const key = `members/${memberId}/${Date.now()}.jpg`;
+  const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: 'image/jpeg' }), { expiresIn: 300 });
+  return { url, key };
+}
+
+/* ---------- Staff and their logins ---------- */
+
+const e164 = (phone: string) => `+91${String(phone).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(-10)}`;
+const GROUPS: Role[] = ['owner', 'desk', 'trainer'];
+
+function passwordProblem(p: unknown): string | null {
+  const s = String(p ?? '');
+  if (s.length < 8) return 'The password needs at least 8 characters.';
+  if (!/[a-z]/.test(s) || !/[A-Z]/.test(s) || !/\d/.test(s) || !/[^A-Za-z0-9]/.test(s))
+    return 'The password needs a capital letter, a small letter, a number and a symbol.';
+  return null;
+}
+
+async function saveStaff(who: Caller, body: Rec) {
+  const me = await loadMe(who);
+  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can add or change staff.');
+  const input = (body.staff ?? {}) as Partial<Staff>;
+  const name = String(input.name ?? '').trim();
+  const phone = String(input.phone ?? '').replace(/\D/g, '').slice(-10);
+  const role = input.role as Role;
+  if (name.length < 2) throw new HttpError(400, 'Enter the staff member’s name.');
+  if (!/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Enter a 10-digit mobile number.');
+  if (!GROUPS.includes(role)) throw new HttpError(400, 'Choose owner, front desk or trainer.');
+  const active = input.active !== false;
+  const all = (await queryAll('staff')) as StaffRecord[];
+  const old = input.id ? all.find((s) => s.id === input.id) : undefined;
+
+  const ownersLeft = all.filter((s) => s.role === 'owner' && s.active && s.id !== old?.id).length + (role === 'owner' && active ? 1 : 0);
+  if (ownersLeft < 1) throw new HttpError(400, 'Keep at least one owner who can use the app.');
+
+  let rec: StaffRecord;
+  if (!old) {
+    const problem = passwordProblem(body.password);
+    if (problem) throw new HttpError(400, problem);
+    if (all.some((s) => s.phone === phone)) throw new HttpError(400, 'Someone on the staff list already uses this number.');
+    try {
+      const r = await cognito.send(
+        new AdminCreateUserCommand({
+          UserPoolId: POOL,
+          Username: e164(phone),
+          TemporaryPassword: String(body.password),
+          MessageAction: 'SUPPRESS',
+          UserAttributes: [
+            { Name: 'phone_number', Value: e164(phone) },
+            { Name: 'phone_number_verified', Value: 'true' },
+            { Name: 'name', Value: name },
+          ],
+        }),
+      );
+      const username = r.User?.Username ?? e164(phone);
+      const sub = r.User?.Attributes?.find((a) => a.Name === 'sub')?.Value ?? username;
+      await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId: POOL, Username: username, GroupName: role }));
+      rec = { id: sub, name, phone, role, active: true, cognitoUsername: username };
+    } catch (e) {
+      if ((e as { name?: string }).name === 'UsernameExistsException') throw new HttpError(400, 'This phone number already has a login.');
+      throw e;
+    }
+  } else {
+    const username = old.cognitoUsername ?? old.id;
+    if (phone !== old.phone || name !== old.name)
+      await cognito.send(
+        new AdminUpdateUserAttributesCommand({
+          UserPoolId: POOL,
+          Username: username,
+          UserAttributes: [
+            { Name: 'phone_number', Value: e164(phone) },
+            { Name: 'phone_number_verified', Value: 'true' },
+            { Name: 'name', Value: name },
+          ],
+        }),
+      );
+    if (role !== old.role) {
+      await cognito.send(new AdminRemoveUserFromGroupCommand({ UserPoolId: POOL, Username: username, GroupName: old.role }));
+      await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId: POOL, Username: username, GroupName: role }));
+    }
+    if (active !== old.active)
+      await cognito.send(
+        active ? new AdminEnableUserCommand({ UserPoolId: POOL, Username: username }) : new AdminDisableUserCommand({ UserPoolId: POOL, Username: username }),
+      );
+    if (body.password) {
+      const problem = passwordProblem(body.password);
+      if (problem) throw new HttpError(400, problem);
+      await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: POOL, Username: username, Password: String(body.password), Permanent: false }));
+    }
+    rec = { ...old, name, phone, role, active };
+  }
+  await putItem('staff', rec.id, rec, me.name);
+  await writeAudit(who, me.name, old ? 'save' : 'add', 'staff', rec.id);
+  const { cognitoUsername: _c, ...out } = rec;
+  return { staff: out };
+}
+
+async function setPassword(who: Caller, body: Rec) {
+  const me = await loadMe(who);
+  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can reset passwords.');
+  const problem = passwordProblem(body.password);
+  if (problem) throw new HttpError(400, problem);
+  const id = String(body.id ?? '').trim();
+  const s = id ? ((await getItem('staff', id)) as StaffRecord | undefined) : undefined;
+  if (!s) throw new HttpError(404, 'No such staff member.');
+  await cognito.send(
+    new AdminSetUserPasswordCommand({ UserPoolId: POOL, Username: s.cognitoUsername ?? s.id, Password: String(body.password), Permanent: false }),
+  );
+  await writeAudit(who, me.name, 'reset password', 'staff', s.id);
+  return { ok: true };
+}
+
+/* ---------- Audit ---------- */
+
+async function audit(who: Caller) {
+  await loadMe(who);
+  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can see the change history.');
+  const [now, prev] = monthsBack(2);
+  const items = [...(await queryAll(`audit#${now}`)), ...(await queryAll(`audit#${prev}`))];
+  return { entries: items.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 300) };
+}

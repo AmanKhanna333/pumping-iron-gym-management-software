@@ -22,6 +22,7 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | Cognito app client | `141iu4orfs39inqntatu84il8n` (single-page app, no secret) |
 | Cognito settings | No public sign-up, no self-service recovery (the owner resets passwords), no MFA, deletion protection on |
 | Cognito groups | `owner` (1), `desk` (2), `trainer` (3) |
+| S3 bucket (member photos) | `pumping-iron-desk-photos-2026`, private, CORS: GET/PUT from the CloudFront address |
 | DynamoDB table | `pumping-iron-desk`, keys `pk` + `sk` (strings), on-demand, deletion protection, PITR 35 days |
 
 These values are also in `app/src/config.ts`.

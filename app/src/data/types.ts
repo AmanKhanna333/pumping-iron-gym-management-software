@@ -82,7 +82,8 @@ export interface Member {
   idNumber?: string;
   goal?: string;
   batch: Batch;
-  photo?: string; // small JPEG data URL in the demo; a file in S3 once on AWS
+  photo?: string; // what the screen shows: a small JPEG data URL in the demo, a short-lived S3 link on AWS
+  photoKey?: string; // the photo's file in the S3 bucket (AWS only)
   health: Health;
   consentAt?: string;
   notes: Note[];

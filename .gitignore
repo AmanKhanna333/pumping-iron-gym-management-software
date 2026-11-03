@@ -7,3 +7,6 @@ dist/
 preview/
 app/node_modules/
 app/demo/
+api/node_modules/
+api/dist/
+api/*.zip

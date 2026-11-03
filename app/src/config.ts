@@ -10,6 +10,8 @@ export const AWS_CONFIG = {
   userPoolClientId: '141iu4orfs39inqntatu84il8n',
   /** DynamoDB table holding all the gym's records (on-demand, point-in-time recovery on). */
   table: 'pumping-iron-desk',
+  /** Private S3 bucket for member photos (CORS allows the site address only). */
+  photosBucket: 'pumping-iron-desk-photos-2026',
   /** API Gateway address, once it exists. */
   apiUrl: '',
 } as const;

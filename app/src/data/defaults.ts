@@ -55,3 +55,15 @@ export const defaultSettings = (): Settings => ({
 });
 
 export const MODE_LABEL: Record<'cash' | 'upi' | 'card', string> = { cash: 'Cash', upi: 'UPI', card: 'Card' };
+
+/** Starting plans and discounts for a new gym (the website's prices). The owner edits them in Settings. */
+export const DEFAULT_PLANS = [
+  { id: 'pl-1', name: 'Monthly', months: 1, price: 1200, active: true },
+  { id: 'pl-3', name: 'Quarterly', months: 3, price: 2800, active: true },
+  { id: 'pl-6', name: 'Half-yearly', months: 6, price: 5000, active: true },
+  { id: 'pl-12', name: 'Yearly', months: 12, price: 9000, active: true },
+];
+export const DEFAULT_DISCOUNTS = [
+  { id: 'ds-student', name: 'Student', percent: 10, active: true },
+  { id: 'ds-couple', name: 'Couple', percent: 15, active: true },
+];
