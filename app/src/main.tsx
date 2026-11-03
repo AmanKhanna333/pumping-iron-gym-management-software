@@ -8,7 +8,8 @@ import '@fontsource/mukta/devanagari-400.css';
 import '@fontsource/mukta/devanagari-600.css';
 import './styles.css';
 import { App } from './app';
-import { loadDb } from './data/store';
+import { DEMO, loadDb } from './data/store';
 
-void loadDb();
+if (DEMO) void loadDb();
+else void import('./data/cloud').then((c) => c.startCloud());
 render(<App />, document.getElementById('app')!);

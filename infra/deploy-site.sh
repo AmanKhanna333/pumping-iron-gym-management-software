@@ -35,22 +35,34 @@ SHORT="public, max-age=0, s-maxage=86400, must-revalidate"
 
 echo "Uploading $DIST to s3://$BUCKET ..."
 
+# The desk app lives at /app/. If this build has no app, leave the one in the bucket alone.
+KEEP_APP=()
+if [ -f "$DIST/app/index.html" ]; then
+  FINGERPRINTED=("_astro" "app/assets")
+else
+  echo "No $DIST/app in this build: the desk app already in the bucket is left as it is."
+  FINGERPRINTED=("_astro")
+  KEEP_APP=(--exclude "app/*")
+fi
+
 # 1. Fingerprinted files first, so new pages never point at a file that isn't there yet.
 #    Fonts and modern image formats get their content type set explicitly.
-aws s3 sync "$DIST/_astro" "s3://$BUCKET/_astro" --region "$REGION" --only-show-errors \
-  --cache-control "$LONG" \
-  --exclude "*.woff2" --exclude "*.woff" --exclude "*.avif" --exclude "*.webp"
-for pair in "woff2:font/woff2" "woff:font/woff" "avif:image/avif" "webp:image/webp"; do
-  ext="${pair%%:*}"
-  type="${pair#*:}"
-  aws s3 sync "$DIST/_astro" "s3://$BUCKET/_astro" --region "$REGION" --only-show-errors \
-    --cache-control "$LONG" --exclude "*" --include "*.$ext" --content-type "$type"
+for dir in "${FINGERPRINTED[@]}"; do
+  aws s3 sync "$DIST/$dir" "s3://$BUCKET/$dir" --region "$REGION" --only-show-errors \
+    --cache-control "$LONG" \
+    --exclude "*.woff2" --exclude "*.woff" --exclude "*.avif" --exclude "*.webp"
+  for pair in "woff2:font/woff2" "woff:font/woff" "avif:image/avif" "webp:image/webp"; do
+    ext="${pair%%:*}"
+    type="${pair#*:}"
+    aws s3 sync "$DIST/$dir" "s3://$BUCKET/$dir" --region "$REGION" --only-show-errors \
+      --cache-control "$LONG" --exclude "*" --include "*.$ext" --content-type "$type"
+  done
 done
 
 # 2. Pages, icons, sitemap and the rest. --delete removes files that are no longer in the build.
 #    _headers is only for other hosts; CloudFront sets the same headers itself.
 aws s3 sync "$DIST" "s3://$BUCKET" --region "$REGION" --only-show-errors \
-  --cache-control "$SHORT" --exclude "_astro/*" --exclude "_headers" --delete
+  --cache-control "$SHORT" --exclude "_astro/*" --exclude "app/assets/*" --exclude "_headers" "${KEEP_APP[@]}" --delete
 
 # 3. Clear CloudFront's copies so the new version shows straight away.
 INVALIDATION="$(aws cloudfront create-invalidation --region "$REGION" --distribution-id "$DIST_ID" --paths "/*" \

@@ -6,12 +6,12 @@
   "description": "Website for Pumping Iron Gym, near Bhagat Singh Circle",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && npm --prefix app run build",
     "preview": "astro preview",
     "check": "astro check",
     "preview:files": "astro build && node tools/make-preview.mjs",
     "preview:viewer": "astro build && node tools/make-viewer.mjs",
-    "deploy": "astro build && bash infra/deploy-site.sh dist",
+    "deploy": "npm run build && bash infra/deploy-site.sh dist",
     "app:dev": "npm --prefix app run dev",
     "app:demo": "npm --prefix app run build:demo"
   },

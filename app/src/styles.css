@@ -891,6 +891,25 @@ a.tile:hover {
   font-size: 1.375rem;
 }
 
+/* Changes waiting for the internet */
+.syncbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #2a2000;
+  border-bottom: 1px solid var(--yellow);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+.syncbar svg {
+  flex: none;
+  color: var(--yellow);
+}
+
 /* Toast */
 .toast {
   position: fixed;

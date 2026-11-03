@@ -32,16 +32,16 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: npm ci && npm ci --prefix app && npm ci --prefix api
 
       - name: Check
-        run: npm run check
+        run: npm run check && npm --prefix app run check
 
-      - name: Build
+      - name: Build the website and the desk app (dist, with the app in dist/app)
         run: npm run build
 
-      - name: Check the desk app (not deployed until AWS is connected)
-        run: npm ci --prefix app && npm --prefix app run check
+      - name: Build the server code (uploaded to Lambda by hand)
+        run: npm --prefix api run build
 
       - name: Sign in to AWS
         if: vars.AWS_DEPLOY_ROLE_ARN != ''

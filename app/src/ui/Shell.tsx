@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { db, me, signOut } from '../data/store';
+import { db, me, signOut, DEMO } from '../data/store';
+import { leave, syncState, waiting } from '../data/cloud';
 import { can, index } from '../data/derive';
 import { path, href } from '../router';
 import { Icon } from './Icon';
@@ -52,12 +53,19 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const role = me.value?.role;
   const items = NAV.filter((n) => allowed(role, n));
   const [more, setMore] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const switchUser = () => {
+    setMore(false);
+    if (DEMO) return signOut();
+    if (waiting.value > 0) return setConfirmLeave(true);
+    void leave();
+  };
   const dockMain = ['/', '/members', '/checkin', '/enquiries'];
   const moreItems = items.filter((n) => !dockMain.includes(n.to));
   const dockItem = (to: string) => items.find((n) => n.to === to)!;
 
   return (
-    <div class="shell">
+    <div class="shell" data-sync={DEMO ? undefined : !waiting.value ? 'saved' : syncState.value === 'saved' ? 'pending' : syncState.value}>
       <a class="visually-hidden" href="#main" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>
         Skip to content
       </a>
@@ -82,13 +90,17 @@ export function Shell({ children }: { children: ComponentChildren }) {
             <strong>{me.value?.name}</strong>
             <div class="small muted">{role && ROLE[role]}</div>
           </div>
-          <button class="btn btn--sm" type="button" onClick={signOut}>
-            <Icon name="logout" size={18} /> Switch user
+          {!DEMO && <SyncNote />}
+          <button class="btn btn--sm" type="button" onClick={switchUser}>
+            <Icon name="logout" size={18} /> {DEMO ? 'Switch user' : 'Sign out'}
           </button>
         </div>
       </nav>
 
-      <div class="content">{children}</div>
+      <div class="content">
+        {!DEMO && <SyncBar />}
+        {children}
+      </div>
 
       <nav class="dock" aria-label="Main">
         {['/', '/members'].map((to) => {
@@ -135,20 +147,64 @@ export function Shell({ children }: { children: ComponentChildren }) {
             <strong>{me.value?.name}</strong>
             <div class="small muted">{role && ROLE[role]}</div>
           </div>
-          <button
-            class="btn btn--sm"
-            type="button"
-            onClick={() => {
-              setMore(false);
-              signOut();
-            }}
-          >
-            <Icon name="logout" size={18} /> Switch user
+          <button class="btn btn--sm" type="button" onClick={switchUser}>
+            <Icon name="logout" size={18} /> {DEMO ? 'Switch user' : 'Sign out'}
           </button>
         </div>
+        {!DEMO && <SyncNote />}
         {db.value?.sample && <span class="demo-flag">Demo with sample data</span>}
+      </Sheet>
+      <Sheet open={confirmLeave} title="Some changes haven't been saved yet" onClose={() => setConfirmLeave(false)}>
+        <p>
+          {waiting.value === 1 ? '1 change is' : `${waiting.value} changes are`} still on this phone, waiting for the internet. If you sign out now, they are
+          sent the next time you sign in on this phone.
+        </p>
+        <div class="row">
+          <button class="btn btn--primary" type="button" onClick={() => setConfirmLeave(false)}>
+            Stay signed in
+          </button>
+          <button
+            class="btn btn--ghost"
+            type="button"
+            onClick={() => {
+              setConfirmLeave(false);
+              void leave();
+            }}
+          >
+            Sign out anyway
+          </button>
+        </div>
       </Sheet>
       <Toast />
     </div>
+  );
+}
+
+const changesText = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
+
+/** A strip above the page while changes are waiting for the internet. Quiet when everything is saved. */
+function SyncBar() {
+  const s = syncState.value;
+  const n = waiting.value;
+  if (s === 'saved' || s === 'saving' || n === 0) return null;
+  return (
+    <div class="syncbar" role="status">
+      <Icon name="clock" size={18} />
+      <span>
+        {s === 'offline' ? 'No internet. ' : 'Not saved yet. '}
+        {changesText(n)} on this phone will be sent automatically.
+      </span>
+    </div>
+  );
+}
+
+/** One line in the menu saying whether everything has reached the server. */
+function SyncNote() {
+  const s = syncState.value;
+  const n = waiting.value;
+  return (
+    <span class="small muted" role="status">
+      {s === 'saving' ? 'Saving…' : n ? `${changesText(n)} waiting to be saved` : 'All changes saved'}
+    </span>
   );
 }

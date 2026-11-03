@@ -35,7 +35,9 @@ const POOL = process.env.USER_POOL_ID ?? '';
 const CHECKIN_MONTHS = Number(process.env.CHECKIN_MONTHS ?? 5);
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
-const s3 = new S3Client({});
+// Without WHEN_REQUIRED, upload links carry the checksum of an empty file and S3 refuses the real photo;
+// photo links also stay plain (no checksum-mode) so any browser can show them.
+const s3 = new S3Client({ requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' });
 const cognito = new CognitoIdentityProviderClient({});
 
 type Rec = Record<string, any>;

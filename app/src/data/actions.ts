@@ -71,7 +71,13 @@ export function updateMember(id: string, input: MemberInput) {
     const m = d.members.find((x) => x.id === id);
     if (!m) return;
     const { consent, ...rest } = clean(input);
+    // A new photo (taken on this phone) or a removed one replaces the one stored on AWS.
+    // An unchanged photo is a link from the server; keep the newest link rather than the form's copy.
+    const newPhoto = !rest.photo || rest.photo.startsWith('data:');
+    if (newPhoto) delete m.photoKey;
+    else rest.photo = m.photo;
     Object.assign(m, rest);
+    if (!rest.photo) delete m.photo;
     if (consent && !m.consentAt) m.consentAt = nowISO();
     if (!consent) m.consentAt = undefined;
   });

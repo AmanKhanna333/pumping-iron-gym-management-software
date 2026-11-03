@@ -1,0 +1,421 @@
+/**
+ * The app on AWS. Signs in with Cognito, loads the gym's data from the API, and sends every change back.
+ *
+ * Each change is saved on this device first, so the desk keeps working when the internet drops.
+ * Waiting changes are kept (also across a reload) and sent when the connection is back.
+ * The server gives out member and receipt numbers, so two phones never use the same one.
+ */
+import { signal } from '@preact/signals';
+import { AWS_CONFIG } from '../config';
+import * as auth from '../lib/auth';
+import { idbDelete, idbGet, idbSet } from '../lib/idb';
+import { booted, db, me, onCommit, replaceDb, setCacheKey } from './store';
+import { COLLECTIONS, COLLECTION_NAMES, keyOf, type CollectionName } from './collections';
+import type { DB, Settings, Staff } from './types';
+import { toast } from '../ui/kit';
+import { go } from '../router';
+
+/* ---------- Status the screens can show ---------- */
+
+export type SyncState = 'saved' | 'saving' | 'waiting' | 'offline';
+export const syncState = signal<SyncState>('saved');
+/** How many changes have not reached the server yet. */
+export const waiting = signal(0);
+/** Shown on the sign-in screen (e.g. after a login is switched off). */
+export const signInNotice = signal('');
+/** Shown instead of the app when the very first load fails. */
+export const loadProblem = signal('');
+
+/* ---------- Talking to the API ---------- */
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function api<T = any>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  let token: string;
+  try {
+    token = await auth.idToken();
+  } catch (e) {
+    if (e instanceof auth.SignedOut) throw new ApiError(401, e.message);
+    throw new ApiError(0, 'No internet connection.');
+  }
+  let r: Response;
+  try {
+    r = await fetch(AWS_CONFIG.apiUrl + path, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'No internet connection.');
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, data.error || data.message || `The server answered ${r.status}.`);
+  return data as T;
+}
+
+/* ---------- Waiting changes ---------- */
+
+interface Change {
+  c: CollectionName;
+  key: string;
+  rec: any;
+  del?: boolean;
+  v: number;
+}
+const pending = new Map<string, Change>();
+let pendingSettings: { s: Settings; v: number } | null = null;
+let version = 0;
+let sub = '';
+
+const SYNCED = COLLECTION_NAMES.filter((c) => c !== 'staff');
+const id = (c: string, key: string) => `${c}|${key}`;
+const counters = ({ nextReceipt: _r, nextMemberNo: _m, ...rest }: Settings) => rest;
+
+// Comparing records as text is simple and safe; each record is turned into text once.
+const textOf = new WeakMap<object, string>();
+const text = (o: object) => {
+  let s = textOf.get(o);
+  if (s === undefined) textOf.set(o, (s = JSON.stringify(o)));
+  return s;
+};
+
+function queue(ch: Omit<Change, 'v'>) {
+  pending.set(id(ch.c, ch.key), { ...ch, v: ++version });
+}
+
+/** Every change made on this device lands here: work out which records changed and queue them. */
+function onChange(prev: DB, next: DB) {
+  if (!sub) return;
+  for (const c of SYNCED) {
+    const name = COLLECTIONS[c];
+    const before = prev[name] as object[];
+    const after = next[name] as object[];
+    if (before === after) continue;
+    const old = new Map(before.map((r) => [keyOf(c, r as any), r]));
+    for (const r of after) {
+      const key = keyOf(c, r as any);
+      const was = old.get(key);
+      old.delete(key);
+      if (!was || text(was) !== text(r)) queue({ c, key, rec: r });
+    }
+    for (const [key, r] of old) queue({ c, key, rec: r, del: true });
+  }
+  if (JSON.stringify(counters(prev.settings)) !== JSON.stringify(counters(next.settings))) pendingSettings = { s: next.settings, v: ++version };
+  changed();
+}
+
+function changed() {
+  waiting.value = pending.size + (pendingSettings ? 1 : 0);
+  void idbSet(`pending-${sub}`, { changes: [...pending.values()], settings: pendingSettings });
+  schedule(300);
+}
+
+/** Has this record been saved to the server yet? */
+export const isWaiting = (c: CollectionName, key: string) => waiting.value >= 0 && pending.has(id(c, key));
+
+/* ---------- Sending changes ---------- */
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+let inflight = false;
+let retryIn = 0;
+/** Goes up after every save, so a refresh that started before it can tell its copy is out of date. */
+let saves = 0;
+
+function schedule(ms: number) {
+  clearTimeout(timer);
+  timer = setTimeout(() => void flush(), ms);
+}
+
+function dataUrlToBlob(url: string): Blob {
+  const [head, b64] = url.split(',');
+  const bin = atob(b64 ?? '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: /data:([^;]+)/.exec(head ?? '')?.[1] ?? 'image/jpeg' });
+}
+
+async function uploadPhoto(memberId: string, photo: string): Promise<string | undefined> {
+  const { url, key } = await api<{ url: string; key: string }>('POST', '/photo-url', { memberId });
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: dataUrlToBlob(photo) });
+  } catch {
+    throw new ApiError(0, 'No internet connection.');
+  }
+  if (!r.ok) {
+    // A photo problem should never stop the member's details from saving.
+    toast('The photo could not be uploaded. The member is saved; try the photo again later.');
+    return undefined;
+  }
+  return key;
+}
+
+/** Puts records the server sent back into the data on this phone (numbers it gave out, who saved it). */
+function applyFromServer(saved: { c: CollectionName; rec: any }[], settings?: Settings) {
+  const d = db.value;
+  if (!d) return;
+  const next = { ...d } as DB;
+  const touched = new Set<CollectionName>();
+  for (const { c } of saved) touched.add(c);
+  for (const c of touched) {
+    const name = COLLECTIONS[c];
+    const list = [...(d[name] as any[])];
+    const at = new Map(list.map((r, i) => [keyOf(c, r), i]));
+    for (const s of saved.filter((x) => x.c === c)) {
+      const key = keyOf(c, s.rec);
+      const i = at.get(key);
+      const local = i === undefined ? undefined : list[i];
+      let rec = s.rec;
+      if (c === 'member' && local?.photo) rec = { ...rec, photo: local.photo };
+      const later = pending.get(id(c, key));
+      if (later && !later.del && local) {
+        // Changed again while this save was on its way: keep the newer edit, take the server's numbers.
+        const fixed = { no: rec.no, receiptNo: rec.receiptNo, by: rec.by, photoKey: rec.photoKey };
+        for (const [k, v] of Object.entries(fixed)) if (v !== undefined) (later.rec as any)[k] = v;
+        rec = { ...local, ...Object.fromEntries(Object.entries(fixed).filter(([, v]) => v !== undefined)) };
+      }
+      if (i === undefined) list.push(rec);
+      else list[i] = rec;
+    }
+    (next as any)[name] = list;
+  }
+  if (settings) next.settings = pendingSettings ? { ...pendingSettings.s, nextReceipt: settings.nextReceipt, nextMemberNo: settings.nextMemberNo } : settings;
+  replaceDb(next);
+}
+
+async function flush(): Promise<void> {
+  if (inflight || !sub) return;
+  if (!pending.size && !pendingSettings) {
+    syncState.value = 'saved';
+    return;
+  }
+  if (!navigator.onLine) {
+    syncState.value = 'offline';
+    return;
+  }
+  inflight = true;
+  syncState.value = 'saving';
+  let again = 0;
+  try {
+    const batch = [...pending.values()].slice(0, 150);
+    for (const ch of batch) {
+      const photo = ch.rec?.photo;
+      if (ch.c === 'member' && !ch.del && typeof photo === 'string' && photo.startsWith('data:') && !ch.rec.photoKey) {
+        const key = await uploadPhoto(ch.rec.id, photo);
+        if (key) ch.rec = { ...ch.rec, photoKey: key };
+      }
+    }
+    const settings = pendingSettings;
+    const res = await api<{ saved: { c: CollectionName; rec: any }[]; refused: { c: string; key: string; reason: string }[]; settings?: Settings }>(
+      'POST',
+      '/sync',
+      {
+        puts: batch.filter((ch) => !ch.del).map(({ c, rec }) => ({ c, rec: c === 'member' ? { ...rec, photo: undefined } : rec })),
+        deletes: batch.filter((ch) => ch.del).map(({ c, rec }) => ({ c, rec })),
+        settings: settings ? counters(settings.s) : undefined,
+      },
+    );
+    saves++;
+    for (const ch of batch) if (pending.get(id(ch.c, ch.key))?.v === ch.v) pending.delete(id(ch.c, ch.key));
+    if (settings && pendingSettings?.v === settings.v) pendingSettings = null;
+    applyFromServer(res.saved, res.settings);
+    if (res.refused.length) {
+      toast(`Not saved: ${res.refused[0]!.reason}`);
+      void refresh();
+    }
+    retryIn = 0;
+    again = pending.size || pendingSettings ? 50 : 0;
+  } catch (e) {
+    const err = e as ApiError;
+    if (err.status === 401) return void signedOutElsewhere('Your sign-in has run out. Please sign in again.');
+    if (err.status === 403) return void signedOutElsewhere(err.message);
+    retryIn = Math.min(60_000, retryIn ? retryIn * 2 : 5_000);
+    again = retryIn;
+    syncState.value = navigator.onLine ? 'waiting' : 'offline';
+  } finally {
+    inflight = false;
+    waiting.value = pending.size + (pendingSettings ? 1 : 0);
+    void idbSet(`pending-${sub}`, { changes: [...pending.values()], settings: pendingSettings });
+  }
+  if (again) schedule(again);
+  else if (!pending.size && !pendingSettings) syncState.value = 'saved';
+}
+
+/* ---------- Loading ---------- */
+
+let lastRefresh = 0;
+
+/** Fetch everything fresh from the server, then lay this phone's waiting changes on top. */
+export async function refresh(tries = 3): Promise<void> {
+  const before = saves;
+  const r = await api<{ me: Staff; db: DB }>('GET', '/bootstrap');
+  if (!sub) return;
+  // A save finished while this was loading: this copy may miss it, so load again.
+  if (saves !== before) return tries > 1 ? refresh(tries - 1) : undefined;
+  lastRefresh = Date.now();
+  const next = r.db;
+  for (const ch of pending.values()) {
+    const name = COLLECTIONS[ch.c];
+    const list = next[name] as any[];
+    const i = list.findIndex((x) => keyOf(ch.c, x) === ch.key);
+    if (ch.del) {
+      if (i >= 0) list.splice(i, 1);
+    } else if (i >= 0) list[i] = ch.rec;
+    else list.push(ch.rec);
+  }
+  if (pendingSettings) next.settings = { ...pendingSettings.s, nextReceipt: next.settings.nextReceipt, nextMemberNo: next.settings.nextMemberNo };
+  me.value = r.me;
+  replaceDb(next);
+  void idbSet(`me-${sub}`, r.me);
+  loadProblem.value = '';
+}
+
+let started = false;
+function startTimers() {
+  if (started) return;
+  started = true;
+  onCommit(onChange);
+  window.addEventListener('online', () => {
+    retryIn = 0;
+    schedule(100);
+  });
+  window.addEventListener('offline', () => (syncState.value = waiting.value ? 'offline' : syncState.value));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !sub) return;
+    schedule(100);
+    if (Date.now() - lastRefresh > 60_000) void refresh().catch(() => undefined);
+  });
+  // Pick up what other phones saved, every 3 minutes while the app is open.
+  setInterval(() => {
+    if (sub && document.visibilityState === 'visible' && !inflight) void refresh().catch(() => undefined);
+  }, 180_000);
+}
+
+async function enter(who: string) {
+  sub = who;
+  setCacheKey(`cache-${who}`);
+  startTimers();
+  const saved = await idbGet<{ changes: Change[]; settings: typeof pendingSettings }>(`pending-${who}`);
+  pending.clear();
+  for (const ch of saved?.changes ?? []) pending.set(id(ch.c, ch.key), ch);
+  pendingSettings = saved?.settings ?? null;
+  version = Math.max(0, ...[...pending.values()].map((c) => c.v), pendingSettings?.v ?? 0);
+  waiting.value = pending.size + (pendingSettings ? 1 : 0);
+
+  const [cached, cachedMe] = await Promise.all([idbGet<DB>(`cache-${who}`), idbGet<Staff>(`me-${who}`)]);
+  if (cached && cachedMe) {
+    replaceDb(cached);
+    me.value = cachedMe;
+    booted.value = true;
+  }
+  try {
+    await refresh();
+  } catch (e) {
+    const err = e as ApiError;
+    if (err.status === 401 || err.status === 403) return signedOutElsewhere(err.message);
+    if (!cached) loadProblem.value = err.status === 0 ? 'No internet connection. The app needs it the first time it opens on this phone.' : err.message;
+  }
+  booted.value = true;
+  schedule(100);
+}
+
+/** Called once when the app opens: carry on if someone is still signed in on this browser. */
+export async function startCloud() {
+  const who = auth.currentSub();
+  if (!who) {
+    booted.value = true;
+    return;
+  }
+  await enter(who);
+}
+
+export async function retryLoad() {
+  loadProblem.value = '';
+  try {
+    await refresh();
+  } catch (e) {
+    loadProblem.value = (e as Error).message;
+  }
+}
+
+/* ---------- Signing in and out ---------- */
+
+export type SignInStep = { kind: 'done' } | { kind: 'newPassword'; finish: (password: string) => Promise<void> };
+
+export async function signInCloud(phone: string, password: string): Promise<SignInStep> {
+  signInNotice.value = '';
+  const r = await auth.signIn(phone, password);
+  if (r.kind === 'ok') {
+    await enter(r.sub);
+    return { kind: 'done' };
+  }
+  return { kind: 'newPassword', finish: async (pw) => enter(await r.finish(pw)) };
+}
+
+async function forget() {
+  const who = sub;
+  sub = '';
+  clearTimeout(timer);
+  auth.signOut();
+  me.value = null;
+  replaceDb(null);
+  syncState.value = 'saved';
+  // The next person starts on the home page, not wherever the last one was.
+  go('/', true);
+  if (who) await Promise.all([idbDelete(`cache-${who}`), idbDelete(`me-${who}`)]);
+}
+
+/** Sign out on this phone. Waiting changes stay on the phone for that person's next sign-in. */
+export async function leave() {
+  const who = sub;
+  const keepWaiting = pending.size > 0 || !!pendingSettings;
+  pending.clear();
+  pendingSettings = null;
+  waiting.value = 0;
+  await forget();
+  if (!keepWaiting && who) await idbDelete(`pending-${who}`);
+}
+
+async function signedOutElsewhere(message: string) {
+  signInNotice.value = message;
+  pending.clear();
+  pendingSettings = null;
+  waiting.value = 0;
+  await forget();
+  booted.value = true;
+}
+
+/* ---------- Owner tools ---------- */
+
+/** Add or change a staff member and their login. A new login needs a temporary password. */
+export async function saveStaffLogin(staff: Staff, password?: string): Promise<Staff> {
+  const r = await api<{ staff: Staff }>('POST', '/staff', { staff, password: password || undefined });
+  const d = db.value!;
+  const list = d.staff.filter((s) => s.id !== r.staff.id);
+  replaceDb({ ...d, staff: [...list, r.staff].sort((a, b) => a.name.localeCompare(b.name)) });
+  if (me.value?.id === r.staff.id) me.value = r.staff;
+  return r.staff;
+}
+
+export async function setStaffPassword(staffId: string, password: string): Promise<void> {
+  await api('POST', '/staff/password', { id: staffId, password });
+}
+
+export interface AuditEntry {
+  at: string;
+  by: string;
+  role: string;
+  action: string;
+  c: string;
+  key: string;
+}
+export async function changeHistory(): Promise<AuditEntry[]> {
+  return (await api<{ entries: AuditEntry[] }>('GET', '/audit')).entries;
+}

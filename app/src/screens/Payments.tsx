@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
-import { db, me } from '../data/store';
+import { db, me, DEMO } from '../data/store';
+import { isWaiting } from '../data/cloud';
 import { viewOf, openDues, index, balanceOf } from '../data/derive';
 import { startMembership, recordPayment, addPt, priceWithDiscount, type DiscountChoice } from '../data/actions';
 import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, toast, WaButton, inputValue } from '../ui/kit';
@@ -404,6 +405,7 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
   const d = db.value!;
   const p = d.payments.find((x) => x.id === id);
   const [busy, setBusy] = useState(false);
+  const waitingToSave = !DEMO && !!p && isWaiting('payment', p.id);
   if (!p) return <NotFound />;
   const member = p.memberId ? d.members.find((m) => m.id === p.memberId) : undefined;
   const v = member ? viewOf(d, member.id) : undefined;
@@ -496,7 +498,11 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
           </div>
         </div>
       )}
-      <p class="small muted">Email receipts start once the app is on AWS.</p>
+      {waitingToSave && (
+        <p class="panel panel--pad small" role="status">
+          Not saved to the server yet (no internet). The receipt number is confirmed when it saves, so send the receipt after that if you can.
+        </p>
+      )}
       <div class="row">
         {member && (
           <a class="btn" href={href(`/m/${member.id}`)}>

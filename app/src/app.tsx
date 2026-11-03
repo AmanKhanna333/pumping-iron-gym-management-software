@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
-import { db, me } from './data/store';
+import { booted, db, me, DEMO } from './data/store';
+import { leave, loadProblem, retryLoad } from './data/cloud';
 import { can } from './data/derive';
 import { path, match } from './router';
 import { Shell } from './ui/Shell';
@@ -47,9 +48,35 @@ function NoAccess() {
   );
 }
 
+function Loading({ text }: { text: string }) {
+  return (
+    <p class="muted" style={{ padding: '24px' }} role="status">
+      {text}
+    </p>
+  );
+}
+
+function CannotLoad() {
+  return (
+    <main class="main" id="main" style={{ maxWidth: '460px', paddingTop: '48px' }}>
+      <h1 class="section__title">Could not load the gym's data</h1>
+      <p>{loadProblem.value}</p>
+      <div class="row">
+        <button class="btn btn--primary" type="button" onClick={() => void retryLoad()}>
+          Try again
+        </button>
+        <button class="btn btn--ghost" type="button" onClick={() => void leave()}>
+          Sign out
+        </button>
+      </div>
+    </main>
+  );
+}
+
 export function App() {
-  if (!db.value) return <p style={{ padding: '24px' }}>Loading…</p>;
-  if (!me.value) return <Login />;
+  if (!booted.value) return <Loading text="Opening…" />;
+  if (!me.value) return loadProblem.value ? <CannotLoad /> : DEMO && !db.value ? <Loading text="Opening…" /> : <Login />;
+  if (!db.value) return loadProblem.value ? <CannotLoad /> : <Loading text="Loading the gym's data…" />;
   const p = path.value;
   let screen: JSX.Element = <NotFound />;
   for (const [pattern, render, need] of routes) {

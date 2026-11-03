@@ -1,5 +1,8 @@
 import { useState } from 'preact/hooks';
-import { db, resetSample, signOut } from '../data/store';
+import { db, resetSample, signOut, DEMO } from '../data/store';
+import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
+import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
+import { fmtDate, fmtTime } from '../lib/dates';
 import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -250,8 +253,12 @@ function StaffSettings() {
         <dt>Trainer</dt>
         <dd>Members, check-in, training sessions and enquiries. Never sees money.</dd>
       </dl>
-      <p class="small muted">On AWS, each person signs in with this phone number and their own password.</p>
-      {edit && <StaffSheet staff={edit} onClose={() => setEdit(null)} />}
+      <p class="small muted">
+        {DEMO
+          ? 'In the real app, each person signs in with this phone number and their own password.'
+          : 'Each person signs in with this phone number and their own password. You give them a temporary password; they choose their own the first time.'}
+      </p>
+      {edit && (DEMO ? <StaffSheet staff={edit} onClose={() => setEdit(null)} /> : <StaffLoginSheet staff={edit} isNew={!d.staff.some((x) => x.id === edit.id)} onClose={() => setEdit(null)} />)}
     </Section>
   );
 }
@@ -291,6 +298,103 @@ function StaffSheet({ staff, onClose }: { staff: Staff; onClose: () => void }) {
         }}
       >
         Save
+      </button>
+    </Sheet>
+  );
+}
+
+/** A temporary password that is easy to read out: Iron-4821-Kp */
+function makePassword() {
+  const n = crypto.getRandomValues(new Uint32Array(3));
+  const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+  return `Iron-${1000 + (n[0]! % 9000)}-${letters[n[1]! % letters.length]}${letters[n[2]! % letters.length]!.toLowerCase()}`;
+}
+
+function StaffLoginSheet({ staff, isNew, onClose }: { staff: Staff; isNew: boolean; onClose: () => void }) {
+  const d = db.value!;
+  const [s, setS] = useState(staff);
+  const [password, setPassword] = useState(isNew ? makePassword() : '');
+  const [reset, setReset] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const owners = d.staff.filter((x) => x.role === 'owner' && x.active && x.id !== staff.id).length;
+  const lastOwner = staff.role === 'owner' && owners === 0 && !isNew;
+  const needPassword = isNew || reset;
+  const pwProblem = needPassword ? passwordProblem(password) : null;
+  const valid = s.name.trim().length > 1 && validPhone(s.phone) && !(lastOwner && (s.role !== 'owner' || !s.active)) && !pwProblem;
+
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await saveStaffLogin(
+        { ...s, id: isNew ? '' : s.id, name: s.name.trim(), phone: cleanPhone(s.phone) },
+        needPassword ? password : undefined,
+      );
+      toast(isNew ? `Login made for ${saved.name}` : needPassword ? `New temporary password set for ${saved.name}` : `${saved.name} saved`);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open title={isNew ? 'Add staff' : `Edit ${staff.name}`} onClose={onClose}>
+      <div class="grid-2">
+        <Field label="Name">{(id) => <input id={id} class="input" value={s.name} onInput={(e) => setS({ ...s, name: inputValue(e) })} />}</Field>
+        <Field label="Mobile number" hint="They sign in with this number.">
+          {(id, desc) => <input id={id} aria-describedby={desc} class="input" type="tel" value={s.phone} onInput={(e) => setS({ ...s, phone: inputValue(e) })} />}
+        </Field>
+      </div>
+      <Choice<Role>
+        label="Job"
+        value={s.role}
+        options={[
+          { value: 'desk', label: 'Front desk' },
+          { value: 'trainer', label: 'Trainer' },
+          { value: 'owner', label: 'Owner' },
+        ]}
+        onChange={(role) => setS({ ...s, role })}
+      />
+      {!isNew && (
+        <Check
+          label="Can use the app"
+          checked={s.active}
+          onChange={(v) => setS({ ...s, active: v })}
+          hint="Untick when someone leaves: their login stops working at once and their history stays."
+        />
+      )}
+      {lastOwner && (s.role !== 'owner' || !s.active) && <p class="field__error">Keep at least one owner who can use the app.</p>}
+      {!isNew && !reset && (
+        <div>
+          <button class="btn btn--sm btn--ghost" type="button" onClick={() => (setReset(true), setPassword(makePassword()))}>
+            Forgot their password? Set a new temporary one
+          </button>
+        </div>
+      )}
+      {needPassword && (
+        <div class="stack">
+          <Field label="Temporary password" hint={`${PASSWORD_RULES} Tell it to them in person; they choose their own the first time they sign in.`}>
+            {(id, desc) => (
+              <input id={id} aria-describedby={desc} class="input num" autoComplete="off" spellcheck={false} value={password} onInput={(e) => setPassword(inputValue(e))} />
+            )}
+          </Field>
+          <div>
+            <button class="btn btn--sm btn--ghost" type="button" onClick={() => setPassword(makePassword())}>
+              Make a different one
+            </button>
+          </div>
+          {pwProblem && password && <p class="field__error">{pwProblem}</p>}
+        </div>
+      )}
+      {error && (
+        <p class="field__error" role="alert">
+          {error}
+        </p>
+      )}
+      <button class="btn btn--primary btn--block" type="button" disabled={!valid || busy} onClick={() => void save()}>
+        {busy ? 'Saving…' : isNew ? 'Make the login' : 'Save'}
       </button>
     </Sheet>
   );
@@ -483,6 +587,7 @@ function DataSettings() {
         )}
       </Section>
 
+      {!DEMO && <History />}
       {d.sample && (
         <Section title="Demo data">
           <p class="muted">
@@ -502,7 +607,7 @@ function DataSettings() {
             class="btn btn--danger"
             type="button"
             onClick={() => {
-              resetSample();
+              void resetSample();
               setConfirmReset(false);
               signOut();
             }}
@@ -516,5 +621,86 @@ function DataSettings() {
       </Sheet>
       {!d.members.length && <Empty>No members yet.</Empty>}
     </div>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = {
+  member: 'member',
+  membership: 'plan',
+  pt: 'training package',
+  payment: 'payment',
+  enquiry: 'enquiry',
+  checkin: 'check-in',
+  expense: 'expense',
+  reminder: 'reminder',
+  plan: 'plan price list',
+  discount: 'discount',
+  staff: 'staff login',
+  settings: 'gym settings',
+};
+
+/** Who changed what, from the server's record (last two months). */
+function History() {
+  const d = db.value!;
+  const [rows, setRows] = useState<AuditEntry[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      setRows(await changeHistory());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const nameOf = (e: AuditEntry) => {
+    if (e.c === 'member') return d.members.find((m) => m.id === e.key)?.name;
+    if (e.c === 'payment') return d.payments.find((p) => p.id === e.key)?.receiptNo;
+    if (e.c === 'staff') return d.staff.find((s) => s.id === e.key)?.name;
+    if (e.c === 'enquiry') return d.enquiries.find((x) => x.id === e.key)?.name;
+    return undefined;
+  };
+  return (
+    <Section title="Change history">
+      <p class="muted">Every change saved by any staff login, newest first: who did it and when.</p>
+      <div>
+        <button class="btn" type="button" disabled={busy} onClick={() => void load()}>
+          {busy ? 'Loading…' : rows ? 'Load again' : 'Show recent changes'}
+        </button>
+      </div>
+      {error && <p class="field__error">{error}</p>}
+      {rows && !rows.length && <Empty>No changes yet.</Empty>}
+      {rows && rows.length > 0 && (
+        <div class="table-wrap" tabIndex={0} role="region" aria-label="Recent changes">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>What</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 200).map((e) => (
+                <tr>
+                  <td>
+                    {fmtDate(e.at.slice(0, 10))}, {fmtTime(e.at)}
+                  </td>
+                  <td>{e.by}</td>
+                  <td>
+                    {e.action === 'remove' ? 'Removed' : e.action === 'add' ? 'Added' : e.action === 'reset password' ? 'New password for' : 'Saved'}{' '}
+                    {KIND_LABEL[e.c] ?? e.c}
+                    {nameOf(e) ? `: ${nameOf(e)}` : ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
   );
 }

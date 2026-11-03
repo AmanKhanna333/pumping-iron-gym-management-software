@@ -167,7 +167,7 @@ Resources:
             Override: true
           # Tested against every page and the desk app: own files, inline styles, data: images, the Google map, WhatsApp form.
           ContentSecurityPolicy:
-            ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src https://www.google.com; frame-ancestors 'self'; form-action 'self' https://wa.me; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://pumping-iron-desk-photos-2026.s3.ap-south-1.amazonaws.com; font-src 'self'; connect-src 'self' https://cognito-idp.ap-south-1.amazonaws.com https://9i6t3xule6.execute-api.ap-south-1.amazonaws.com https://pumping-iron-desk-photos-2026.s3.ap-south-1.amazonaws.com; frame-src https://www.google.com; frame-ancestors 'self'; form-action 'self' https://wa.me; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
             Override: true
         CustomHeadersConfig:
           Items:
