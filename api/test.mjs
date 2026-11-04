@@ -64,6 +64,7 @@ check('settings unchanged by desk', r.body.db.settings.gymName !== 'Hacked', r.b
 await call('POST', '/sync', owner, { puts: [{ c: 'pt', rec: { id: 'pt1', memberId: 'm1', sessions: 12, used: [], price: 4000, start: today, createdAt: 'x', createdBy: 'x' } }] });
 r = await call('GET', '/bootstrap', trainer);
 check('trainer sees no payments and no prices', r.body.db.payments.length === 0 && r.body.db.memberships.every(m => m.price === 0) && r.body.db.plans.every(p => p.price === 0) && r.body.db.pt.every(p => p.price === 0), r.body.db);
+check('trainer gets no monthly target', !('monthlyTarget' in r.body.db.settings), r.body.db.settings);
 r = await call('POST', '/sync', trainer, { puts: [{ c: 'pt', rec: { id: 'pt1', memberId: 'm1', sessions: 99, used: [today], price: 1 } }, { c: 'payment', rec: { ...p1, id: 'p9' } }, { c: 'membership', rec: ms1 }] });
 check('trainer: only the PT session count changes', r.body.saved?.length === 1 && r.body.saved[0].rec.price === 4000 && r.body.saved[0].rec.sessions === 12 && r.body.saved[0].rec.used.length === 1 && r.body.refused.length === 2, r.body);
 

@@ -268,6 +268,8 @@ async function bootstrap(who: Caller) {
   out.checkins = (await Promise.all(monthsBack(CHECKIN_MONTHS).map((m) => queryAll(`checkin#${m}`)))).flat();
   const [members, receipts] = await Promise.all([currentNumber('member'), currentNumber('receipt')]);
   out.settings = { ...settings, nextMemberNo: members + 1, nextReceipt: receipts + 1 };
+  // The monthly income target is a money figure only the owner's reports use.
+  if (role !== 'owner') delete out.settings.monthlyTarget;
 
   // Trainers never see money: prices are zeroed before they leave the server.
   if (role === 'trainer') {
