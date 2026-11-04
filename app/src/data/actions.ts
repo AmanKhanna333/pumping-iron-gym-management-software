@@ -18,9 +18,9 @@ import type {
   PaymentFor,
   Plan,
   PtPackage,
+  ReminderSent,
   Settings,
   Staff,
-  TemplateKey,
 } from './types';
 import { addDays, daysBetween, nowISO, planEnd, today, type ISODate } from '../lib/dates';
 import { cleanPhone, uid } from '../lib/format';
@@ -118,7 +118,7 @@ export function priceWithDiscount(d: DB, plan: Plan, choice: DiscountChoice): { 
   return { price: plan.price };
 }
 
-export function startMembership(args: { memberId: string; planId: string; start: ISODate; discount: DiscountChoice }): Membership {
+export function startMembership(args: { memberId: string; planId: string; start: ISODate; discount: DiscountChoice; dueBy?: ISODate }): Membership {
   return commit((d) => {
     const plan = d.plans.find((p) => p.id === args.planId)!;
     const { price, discount } = priceWithDiscount(d, plan, args.discount);
@@ -134,6 +134,7 @@ export function startMembership(args: { memberId: string; planId: string; start:
       start: args.start,
       end: planEnd(args.start, plan.months),
       pauses: [],
+      ...(args.dueBy ? { dueBy: args.dueBy } : {}),
       createdAt: nowISO(),
       createdBy: byName(),
     };
@@ -291,7 +292,7 @@ export function deleteExpense(id: string) {
 
 /* ---------- Reminders ---------- */
 
-export function markReminder(memberId: string, end: ISODate, stage: TemplateKey) {
+export function markReminder(memberId: string, end: ISODate, stage: ReminderSent['stage']) {
   commit((d) => {
     d.reminders.push({ memberId, end, stage, at: nowISO(), by: byName() });
   });

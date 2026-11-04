@@ -2,10 +2,12 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { db, me, signOut, DEMO } from '../data/store';
 import { leave, syncState, waiting } from '../data/cloud';
-import { can, index } from '../data/derive';
+import { can, index, DUE_SOON_DAYS } from '../data/derive';
 import { path, href } from '../router';
 import { Icon } from './Icon';
-import { Sheet, Toast } from './kit';
+import { Sheet, Toast, topbarEnd } from './kit';
+import { NoticeBell, NoticeSheet } from './Notices';
+import { InstallItem } from './Install';
 import { today } from '../lib/dates';
 import type { Role } from '../data/types';
 
@@ -19,7 +21,7 @@ interface NavItem {
 
 const renewalsDue = () => {
   const d = db.value!;
-  return index(d).list.filter((v) => v.daysLeft !== undefined && v.daysLeft >= -3 && v.daysLeft <= 7).length;
+  return index(d).list.filter((v) => v.daysLeft !== undefined && v.daysLeft >= -3 && v.daysLeft <= DUE_SOON_DAYS).length;
 };
 const callsDue = () =>
   db.value!.enquiries.filter((e) => ['new', 'called', 'trial'].includes(e.status) && (!e.nextCall || e.nextCall <= today())).length;
@@ -32,6 +34,7 @@ export const NAV: NavItem[] = [
   { to: '/renewals', label: 'Renewals', icon: 'refresh', need: 'money', count: renewalsDue },
   { to: '/dues', label: 'Dues', icon: 'rupee', need: 'money', count: duesCount },
   { to: '/enquiries', label: 'Enquiries', icon: 'chat', count: callsDue },
+  { to: '/festivals', label: 'Festival greetings', icon: 'gift', need: 'money' },
   { to: '/attendance', label: 'Attendance', icon: 'clock' },
   { to: '/money', label: 'Money', icon: 'wallet', need: 'money' },
   { to: '/settings', label: 'Settings', icon: 'settings', need: 'owner' },
@@ -48,6 +51,8 @@ const isCurrent = (to: string) => {
 };
 
 const ROLE: Record<Role, string> = { owner: 'Owner', desk: 'Front desk', trainer: 'Trainer' };
+
+topbarEnd.value = <NoticeBell />;
 
 export function Shell({ children }: { children: ComponentChildren }) {
   const role = me.value?.role;
@@ -85,6 +90,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
           );
         })}
         <div class="rail__foot">
+          <InstallItem compact />
           {db.value?.sample && <span class="demo-flag">Demo with sample data</span>}
           <div>
             <strong>{me.value?.name}</strong>
@@ -142,6 +148,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
             );
           })}
         </div>
+        <InstallItem onDone={() => setMore(false)} />
         <div class="row">
           <div class="grow">
             <strong>{me.value?.name}</strong>
@@ -175,6 +182,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
           </button>
         </div>
       </Sheet>
+      <NoticeSheet />
       <Toast />
     </div>
   );

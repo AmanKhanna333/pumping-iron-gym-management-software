@@ -354,7 +354,57 @@ function initMagnetic() {
   });
 }
 
+/* ---------- Install the site as an app ---------- */
+
+type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<unknown> };
+let installOffer: InstallPrompt | null = null;
+
+function initInstall() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const links = () => document.querySelectorAll<HTMLElement>('[data-install]');
+  // Already opened from the home screen: nothing to install.
+  if (standalone) links().forEach((el) => (el.hidden = true));
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installOffer = e as InstallPrompt;
+  });
+  window.addEventListener('appinstalled', () => links().forEach((el) => (el.hidden = true)));
+
+  const dialog = document.getElementById('install-dialog') as HTMLDialogElement | null;
+  const ua = navigator.userAgent;
+  const platform = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Android/i.test(ua) ? 'android' : 'other';
+  dialog?.querySelectorAll<HTMLElement>('[data-platform]').forEach((el) => (el.hidden = el.dataset.platform !== platform));
+
+  const open = async () => {
+    if (installOffer) {
+      const offer = installOffer;
+      installOffer = null;
+      await offer.prompt();
+      return;
+    }
+    dialog?.showModal();
+  };
+  document.addEventListener('click', (e) => {
+    const link = (e.target as Element | null)?.closest?.('[data-install]');
+    if (!link) return;
+    e.preventDefault();
+    void open();
+  });
+  if (location.hash === '#install') {
+    history.replaceState(null, '', location.pathname + location.search);
+    void open();
+  }
+}
+
+/* Lets the site open without internet and makes it installable. */
+function initOffline() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined));
+}
+
 export function initSite() {
+  initInstall();
+  initOffline();
   const data = readData();
   if (!data) return;
   rememberLanguage(data);

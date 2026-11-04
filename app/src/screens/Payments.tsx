@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
-import { isWaiting } from '../data/cloud';
-import { viewOf, openDues, index, balanceOf } from '../data/derive';
+import { isWaiting, receiptLink } from '../data/cloud';
+import { viewOf, openDues, index, balanceOf, byLength, DUE_SOON_DAYS } from '../data/derive';
 import { startMembership, recordPayment, addPt, priceWithDiscount, type DiscountChoice } from '../data/actions';
-import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, toast, WaButton, inputValue } from '../ui/kit';
+import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, Steps, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { NotFound } from './MemberProfile';
 import { go, href } from '../router';
@@ -38,7 +38,7 @@ function UpiHint({ mode }: { mode: PayMode }) {
 export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   const d = db.value!;
   const v = viewOf(d, id);
-  const plans = d.plans.filter((p) => p.active);
+  const plans = byLength(d.plans.filter((p) => p.active));
   const discounts = d.discounts.filter((x) => x.active);
   const [planId, setPlanId] = useState(v?.current?.planId && plans.some((p) => p.id === v.current!.planId) ? v.current.planId : plans[0]?.id ?? '');
   const defaultStart = v?.lastEnd && v.lastEnd >= today() ? addDays(v.lastEnd, 1) : today();
@@ -53,19 +53,27 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   const priced = plan ? priceWithDiscount(d, plan, choice) : { price: 0 };
   const [amount, setAmount] = useState<string | null>(null);
   const pay = amount === null ? priced.price : Math.max(0, Number(amount) || 0);
+  const due = Math.max(0, priced.price - pay);
+  const [dueBy, setDueBy] = useState('');
   const [tried, setTried] = useState(false);
   if (!v) return <NotFound />;
 
   const errors = {
     special: disc === 'special' && (!(Number(special) > 0) || !reason.trim()) ? 'Enter the discount in rupees and the reason.' : '',
     amount: pay > priced.price ? `That's more than the plan price (${rupees(priced.price)}).` : '',
+    dueBy: due > 0 && dueBy && dueBy < today() ? 'Choose today or a later date.' : '',
   };
+  const quick = [
+    { label: 'Full', value: priced.price },
+    ...(priced.price >= 1000 ? [{ label: 'Half', value: Math.round(priced.price / 2 / 100) * 100 }] : []),
+    { label: 'Pay later', value: 0 },
+  ];
 
   const submit = (e: Event) => {
     e.preventDefault();
     setTried(true);
-    if (!plan || errors.special || errors.amount) return;
-    const ms = startMembership({ memberId: id, planId: plan.id, start, discount: choice });
+    if (!plan || errors.special || errors.amount || errors.dueBy) return;
+    const ms = startMembership({ memberId: id, planId: plan.id, start, discount: choice, dueBy: due > 0 && dueBy ? dueBy : undefined });
     if (pay > 0) {
       const p = recordPayment({
         memberId: id,
@@ -77,7 +85,7 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
       });
       go(`/receipt/${p.id}${isNew ? '?welcome=1' : ''}`, true);
     } else {
-      toast(`${plan.name} plan started. ${rupees(priced.price)} is due.`);
+      toast(`${plan.name} plan started. ${rupees(priced.price)} is due${dueBy ? ` by ${fmtDate(dueBy)}` : ''}.`);
       go(`/m/${id}`, true);
     }
   };
@@ -85,6 +93,7 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   return (
     <Page title={isNew ? 'Choose a plan' : v.memberships.length ? 'Renew plan' : 'Start a plan'} sub={v.member.name} backTo={`/m/${id}`}>
       <form class="form" onSubmit={submit} noValidate>
+        {isNew && <Steps current={2} labels={['Member details', 'Plan and payment']} />}
         <Section title="Plan">
           <div class="tiles" role="radiogroup" aria-label="Plan">
             {plans.map((p) => (
@@ -147,32 +156,14 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
           )}
         </Section>
 
-        <div class="panel panel--pad row">
-          <span class="grow">
-            Plan price
-            {priced.discount && (
-              <span class="small muted" style={{ display: 'block' }}>
-                {rupees(plan!.price)} minus {priced.discount.label} ({rupees(priced.discount.amount)})
-              </span>
-            )}
-          </span>
-          <span class="num" style={{ fontSize: '2rem' }}>
-            {rupees(priced.price)}
-          </span>
-        </div>
-
         <Section title="Payment now">
           <div class="grid-2">
-            <Field
-              label="Amount paid now (₹)"
-              error={tried ? errors.amount : ''}
-              hint={pay < priced.price ? `${rupees(priced.price - pay)} will show as due.` : 'Paid in full.'}
-            >
+            <Field label="Amount paid now (₹)" error={tried ? errors.amount : ''}>
               {(fid, desc) => (
                 <input
                   id={fid}
                   aria-describedby={desc}
-                  class="input"
+                  class="input input--big"
                   inputMode="numeric"
                   value={amount ?? String(priced.price)}
                   onInput={(e) => setAmount(inputValue(e).replace(/\D/g, ''))}
@@ -181,7 +172,44 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
             </Field>
             <Choice label="Paid by" value={mode} options={MODES} onChange={setMode} />
           </div>
-          <UpiHint mode={mode} />
+          <div class="chips" role="group" aria-label="Quick amounts">
+            {quick.map((q) => (
+              <button type="button" class="chip" aria-pressed={pay === q.value} onClick={() => setAmount(String(q.value))}>
+                {q.label} {q.value > 0 && <span class="num">{rupees(q.value)}</span>}
+              </button>
+            ))}
+          </div>
+          {pay > 0 && <UpiHint mode={mode} />}
+
+          <div class="paysum" aria-live="polite">
+            <div class="paysum__cell">
+              <span class="paysum__label">Plan price</span>
+              <span class="paysum__value num">{rupees(priced.price)}</span>
+              {priced.discount && (
+                <span class="paysum__note">
+                  {rupees(plan!.price)} − {priced.discount.label}
+                </span>
+              )}
+            </div>
+            <div class="paysum__cell">
+              <span class="paysum__label">Paid now</span>
+              <span class="paysum__value num">{rupees(pay)}</span>
+            </div>
+            <div class={`paysum__cell${due > 0 ? ' paysum__cell--due' : ' paysum__cell--clear'}`}>
+              <span class="paysum__label">{due > 0 ? 'Still due' : 'Balance'}</span>
+              <span class="paysum__value num">{due > 0 ? rupees(due) : 'Paid in full'}</span>
+            </div>
+          </div>
+
+          {due > 0 && (
+            <Field
+              label="Pay the rest by (optional)"
+              error={tried ? errors.dueBy : ''}
+              hint={`The ${rupees(due)} shows in Dues, and in the bell from ${DUE_SOON_DAYS} days before this date.`}
+            >
+              {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" min={today()} value={dueBy} onInput={(e) => setDueBy(inputValue(e))} />}
+            </Field>
+          )}
         </Section>
 
         <div class="form__actions">
@@ -406,20 +434,35 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
   const p = d.payments.find((x) => x.id === id);
   const [busy, setBusy] = useState(false);
   const waitingToSave = !DEMO && !!p && isWaiting('payment', p.id);
-  if (!p) return <NotFound />;
-  const member = p.memberId ? d.members.find((m) => m.id === p.memberId) : undefined;
-  const v = member ? viewOf(d, member.id) : undefined;
-  const ref = p.for.refId ? [...d.memberships, ...d.pt].find((x) => x.id === p.for.refId) : undefined;
+  // On AWS the PDF goes to the website under a private link, so WhatsApp can open the member's chat with it.
+  const [link, setLink] = useState<'' | 'making' | 'failed'>('');
+  const member = p?.memberId ? d.members.find((m) => m.id === p.memberId) : undefined;
+  const ref = p?.for.refId ? [...d.memberships, ...d.pt].find((x) => x.id === p.for.refId) : undefined;
   const balance = ref ? balanceOf(d, ref) : 0;
-  const text = message(d, 'receipt', {
-    name: p.payerName,
-    receipt: p.receiptNo,
-    date: fmtDate(p.date),
-    item: p.for.label,
-    amount: p.amount.toLocaleString('en-IN'),
-    mode: MODE_LABEL[p.mode],
-    balance: balance.toLocaleString('en-IN'),
-  });
+  useEffect(() => {
+    if (DEMO || !p || p.receiptUrl || waitingToSave || link === 'making' || !navigator.onLine) return;
+    let live = true;
+    setLink('making');
+    receiptPdf(d, p, balance)
+      .then((blob) => receiptLink(p.id, blob))
+      .then(() => live && setLink(''))
+      .catch(() => live && setLink('failed'));
+    return () => {
+      live = false;
+    };
+  }, [p?.id, p?.receiptNo, waitingToSave]);
+  if (!p) return <NotFound />;
+  const v = member ? viewOf(d, member.id) : undefined;
+  const text =
+    message(d, 'receipt', {
+      name: p.payerName,
+      receipt: p.receiptNo,
+      date: fmtDate(p.date),
+      item: p.for.label,
+      amount: p.amount.toLocaleString('en-IN'),
+      mode: MODE_LABEL[p.mode],
+      balance: balance.toLocaleString('en-IN'),
+    }) + (p.receiptUrl ? `\n\n📄 Receipt PDF: ${p.receiptUrl}` : '');
   const sample = member?.sample ?? (p.enquiryId ? d.enquiries.find((e) => e.id === p.enquiryId)?.sample : false);
   const wa = waLink(sample ? undefined : p.payerPhone, text);
   const backTo = member ? `/m/${member.id}` : p.enquiryId ? `/e/${p.enquiryId}` : '/money';
@@ -484,11 +527,19 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
       </div>
 
       <div class="row">
-        <WaButton href={wa} label="Send receipt on WhatsApp" />
+        {link === 'making' ? (
+          <button class="btn btn--wa" type="button" disabled>
+            <Icon name="chat" size={18} /> Getting the PDF ready…
+          </button>
+        ) : (
+          <WaButton href={wa} label={p.receiptUrl ? `Send receipt PDF to ${p.payerPhone ? fmtPhone(p.payerPhone) : 'WhatsApp'}` : 'Send receipt on WhatsApp'} />
+        )}
         <button class="btn" type="button" onClick={sharePdf} disabled={busy}>
           <Icon name="share" size={18} /> {busy ? 'Making PDF…' : 'Share as PDF'}
         </button>
       </div>
+      {p.receiptUrl && <p class="small muted">The message opens their WhatsApp chat with a link to this receipt as a PDF. You press Send.</p>}
+      {link === 'failed' && <p class="small muted">Couldn't make the PDF link just now, so the receipt goes as text. Share as PDF still works.</p>}
       {welcome && v && v.current && (
         <div class="panel panel--pad stack">
           <strong>Welcome {firstName(v.member.name)} to the gym</strong>

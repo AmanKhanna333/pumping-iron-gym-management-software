@@ -4,7 +4,7 @@
  */
 import type { Batch, CheckIn, DB, Enquiry, Expense, Member, Membership, Payment, PayMode, PtPackage, Staff } from './types';
 import { defaultSettings } from './defaults';
-import { addDays, addMonths, daysBetween, parseISO, planEnd, today, type ISODate } from '../lib/dates';
+import { addDays, addMonths, daysBetween, monthKey, parseISO, planEnd, today, type ISODate } from '../lib/dates';
 
 function mulberry32(seed: number) {
   return () => {
@@ -137,6 +137,8 @@ export function makeSampleDb(): DB {
       memberships.push(ms);
       const partial = last && r() < 0.045;
       const paid = partial ? Math.round((ms.price * (0.4 + r() * 0.3)) / 100) * 100 : ms.price;
+      // Part payments come with a promise to pay the rest within two weeks (no extra random draws: same data as before).
+      if (partial) ms.dueBy = addDays(s, 14);
       const payAt = at(s, batchHour(batch), between(0, 59));
       payments.push({
         id: id('p'),
@@ -271,6 +273,10 @@ export function makeSampleDb(): DB {
   const sortedPayments = payments.sort((a, b) => a.at.localeCompare(b.at)).map((p, k) => ({ ...p, receiptNo: `PIG-${String(k + 1).padStart(4, '0')}` }));
   settings.nextMemberNo = members.length + 1;
   settings.nextReceipt = sortedPayments.length + 1;
+  // A monthly target a little above the last three full months' average.
+  const last3 = [1, 2, 3].map((k) => monthKey(addMonths(`${monthKey(today())}-01`, -k)));
+  const avg = sortedPayments.filter((p) => last3.includes(monthKey(p.date))).reduce((t, p) => t + p.amount, 0) / 3;
+  settings.monthlyTarget = Math.max(50_000, Math.round((avg * 1.15) / 5000) * 5000);
 
   return {
     version: 1,

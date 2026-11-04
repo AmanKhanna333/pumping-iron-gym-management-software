@@ -9,6 +9,9 @@ import type { Member } from '../data/types';
 
 /* ---------- Page frame: top bar + content ---------- */
 
+/** Something the shell shows at the right end of every page's top bar (the notifications bell). */
+export const topbarEnd = signal<ComponentChildren>(null);
+
 export function Page(props: {
   title: string;
   sub?: string;
@@ -31,12 +34,33 @@ export function Page(props: {
           {props.title}
           {props.sub && <span class="topbar__sub">{props.sub}</span>}
         </h1>
-        {props.actions && <div class="topbar__actions">{props.actions}</div>}
+        {(props.actions || topbarEnd.value) && (
+          <div class="topbar__actions">
+            {props.actions}
+            {topbarEnd.value}
+          </div>
+        )}
       </header>
       <main class="main" id="main">
         {props.children}
       </main>
     </>
+  );
+}
+
+/** "Step 1 of 2" strip for flows that span two screens. */
+export function Steps({ current, labels }: { current: number; labels: string[] }) {
+  return (
+    <ol class="steps" aria-label={`Step ${current} of ${labels.length}`}>
+      {labels.map((l, i) => (
+        <li class={i + 1 === current ? 'steps__item steps__item--now' : i + 1 < current ? 'steps__item steps__item--done' : 'steps__item'} aria-current={i + 1 === current ? 'step' : undefined}>
+          <span class="steps__num" aria-hidden="true">
+            {i + 1 < current ? '✓' : i + 1}
+          </span>
+          {l}
+        </li>
+      ))}
+    </ol>
   );
 }
 

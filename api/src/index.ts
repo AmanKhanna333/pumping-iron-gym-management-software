@@ -8,12 +8,14 @@
  *   POST /staff           add or change a staff member and their login (owner only)
  *   POST /staff/password  set a temporary password for a staff member (owner only)
  *   GET  /audit           recent changes: who did what (owner only)
+ *   POST /receipt-link    save a receipt PDF on the website under an unguessable link, for WhatsApp
  *
  * Data lives in one DynamoDB table (keys pk + sk). Each record is { pk: collection, sk: key, data }.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { randomBytes } from 'node:crypto';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   CognitoIdentityProviderClient,
@@ -33,6 +35,9 @@ const TABLE = process.env.TABLE ?? 'pumping-iron-desk';
 const BUCKET = process.env.PHOTOS_BUCKET ?? '';
 const POOL = process.env.USER_POOL_ID ?? '';
 const CHECKIN_MONTHS = Number(process.env.CHECKIN_MONTHS ?? 5);
+/** Receipt PDFs go in the website's bucket under r/, so they open at SITE_URL/r/<random>.pdf. */
+const RECEIPTS_BUCKET = process.env.RECEIPTS_BUCKET ?? '';
+const SITE_URL = (process.env.SITE_URL ?? '').replace(/\/$/, '');
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 // Without WHEN_REQUIRED, upload links carry the checksum of an empty file and S3 refuses the real photo;
@@ -91,6 +96,8 @@ export async function handler(event: Event) {
         return reply(200, await setPassword(who, body));
       case 'GET /audit':
         return reply(200, await audit(who));
+      case 'POST /receipt-link':
+        return reply(200, await receiptLink(who, body));
     }
     return reply(404, { error: `No such address: ${method} ${path}` });
   } catch (e) {
@@ -501,6 +508,41 @@ async function setPassword(who: Caller, body: Rec) {
   );
   await writeAudit(who, me.name, 'reset password', 'staff', s.id);
   return { ok: true };
+}
+
+/* ---------- Receipt links ---------- */
+
+/**
+ * The phone makes the receipt PDF; this saves it on the website under a random name nobody can guess,
+ * so the receipt can go to the member's WhatsApp as a link. The same payment always keeps the same link.
+ */
+async function receiptLink(who: Caller, body: Rec) {
+  const me = await loadMe(who);
+  if (who.role === 'trainer') throw new HttpError(403, 'Only the owner or front desk can send receipts.');
+  if (!RECEIPTS_BUCKET || !SITE_URL) throw new HttpError(501, "Receipt links aren't set up on the server yet. Use Share as PDF for now.");
+  const id = String(body.paymentId ?? '').trim();
+  const payment = id ? await getItem('payment', id) : undefined;
+  if (!payment) throw new HttpError(404, 'This payment is not saved on the server yet. Try again in a moment.');
+  if (payment.receiptUrl && !body.replace) return { url: payment.receiptUrl, payment };
+  const pdf = Buffer.from(String(body.pdf ?? ''), 'base64');
+  if (pdf.length < 200 || pdf.length > 1_500_000 || pdf.subarray(0, 5).toString() !== '%PDF-') throw new HttpError(400, 'That is not a receipt PDF.');
+  const token = randomBytes(18).toString('base64url');
+  const safeName = String(payment.receiptNo ?? 'receipt').replace(/[^\w-]/g, '');
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: RECEIPTS_BUCKET,
+      Key: `r/${token}.pdf`,
+      Body: pdf,
+      ContentType: 'application/pdf',
+      ContentDisposition: `inline; filename="${safeName}.pdf"`,
+      CacheControl: 'public, max-age=31536000, immutable',
+    }),
+  );
+  const url = `${SITE_URL}/r/${token}.pdf`;
+  const saved = { ...payment, receiptUrl: url };
+  await putItem('payment', id, saved, me.name);
+  await writeAudit(who, me.name, 'receipt link', 'payment', id);
+  return { url, payment: saved };
 }
 
 /* ---------- Audit ---------- */

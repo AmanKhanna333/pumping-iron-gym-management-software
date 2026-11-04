@@ -50,6 +50,12 @@ export interface Settings {
   trialFee: number;
   inactiveDays: number;
   templates: Record<TemplateKey, string>;
+  /** Collection goal for each month (owner's choice); shows as a progress bar in Reports. */
+  monthlyTarget?: number;
+  /** Owner's corrections to festival dates (festival id → date), when a date in the app's calendar is off. */
+  festivalDates?: Record<string, ISODate>;
+  /** Owner's own festival messages (festival id + audience → text), replacing the ready-made ones. */
+  festivalMessages?: Record<string, string>;
 }
 
 export interface Note {
@@ -119,6 +125,8 @@ export interface Membership {
   start: ISODate;
   end: ISODate; // moves later when the membership is paused
   pauses: Pause[];
+  /** When the member promised to pay what's left, if they paid part of the price. */
+  dueBy?: ISODate;
   createdAt: string;
   createdBy: string;
 }
@@ -154,6 +162,8 @@ export interface Payment {
   date: ISODate;
   by: string;
   note?: string;
+  /** Link to this receipt's PDF on the website, made the first time it is sent on WhatsApp (AWS only). */
+  receiptUrl?: string;
 }
 
 export type EnquiryStatus = 'new' | 'called' | 'trial' | 'joined' | 'lost';
@@ -195,9 +205,9 @@ export interface Expense {
 }
 
 export interface ReminderSent {
-  memberId: string;
-  end: ISODate; // which membership end the reminder was about
-  stage: TemplateKey;
+  memberId: string; // a member, or an enquiry for festival greetings
+  end: ISODate; // which membership end the reminder was about (for festival greetings: the festival's date)
+  stage: TemplateKey | `fest:${string}`; // `fest:<festival id>:<audience>` for festival greetings
   at: string;
   by: string;
 }

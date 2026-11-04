@@ -2,7 +2,7 @@
 
 The web app for the owner and staff of Pumping Iron Gym. It works on a phone, a desk tablet and a laptop. It will live at `/app/` on the gym website, on the same CloudFront.
 
-**Status: Phase 1 demo.** Every screen works with made-up sample data, saved only in the browser that opens it. Real logins and shared data come when we connect it to AWS (see "Next: AWS" below). Until then, don't put `/app/` on the live site, so nobody types real member data into one browser.
+**Status: live on AWS** at `/app/` (phone number + password sign-in, data in DynamoDB, photos in S3). The demo build (`npm run build:demo`) still runs on made-up sample data in one browser, for trying things out. The app can be installed on Android, iPhone and laptops (manifest + offline helper in `public/`).
 
 ## Who sees what
 
@@ -14,23 +14,25 @@ The web app for the owner and staff of Pumping Iron Gym. It works on a phone, a 
 
 ## Screens (Phase 1)
 
-- **Home:** today's check-ins, money collected, renewals due, calls to make, and this month's income, expenses and profit (owner only).
+- **Home:** today's check-ins, money collected, renewals due, calls to make, a banner when a festival is near, and this month's income, expenses and profit (owner only).
+- **Bell (every page):** what needs attention today: plans ending in the next 5 days, money due from 5 days before the date it was promised (or any time, if no date), call-backs, and the next festival. The number also shows on the app icon where the phone supports it.
 - **Members:** search by name, phone or member number. Filters: active, ends soon, expired, paused, owes money, and morning or evening batch.
 - **Member page:**
   - photo, days left and status, plus Check in, Call and WhatsApp;
   - Renew, Pause (moves the end date later) and personal training (mark each session);
   - plans and payments, visits, details and health, notes.
-- **Add member:** photo, contact details, emergency contact, last 4 digits of the ID proof, health questions, and a consent tick box. Then choose the plan and discount, and take the payment.
-- **Receipts:** numbered receipts, sent on WhatsApp as text or shared as a PDF.
-- **Renewals:** plans ending within 7 days, and plans that ended in the last 30 days. The WhatsApp reminder changes with the timing: 7 days before, 3 days before, the last day, or after it ends. It records who sent it.
-- **Dues:** everyone who owes money, with a reminder and a Take payment button.
+- **Add member:** two steps. 1, details: photo, contact details, emergency contact, last 4 digits of the ID proof, health questions, and a consent tick box. 2, plan and payment: plans from monthly to yearly, discount, the amount paid now (Full, Half or Pay later), with Plan price, Paid now and Still due side by side, and an optional date to pay the rest by.
+- **Receipts:** numbered receipts. On AWS the WhatsApp button opens the member's chat with a link to the receipt PDF (saved on the website under a random name); Share as PDF sends the file itself.
+- **Renewals:** plans ending within 5 days, and plans that ended in the last 30 days. The WhatsApp reminder changes with the timing: 5 days before, 3 days before, the last day, or after it ends. It records who sent it.
+- **Dues:** everyone who owes money, late ones first with the promised date, with a reminder and a Take payment button.
+- **Festival greetings:** the festival calendar (2026–2027, dates from the Government of India holiday lists; the owner can correct a date), ready messages in English or Hindi for members (a thank-you), past members (a gentle invite back) and enquiries (a festive trial-day invite), an optional festive offer, a greeting card image for the WhatsApp status or groups, and a list to send one by one with a tick for each person sent.
 - **Enquiries:** website, walk-in and phone enquiries; call-back dates; the trial day with its ₹75 fee; and turning an enquiry into a member.
 - **Check-in:** a keypad for the last 4 digits of the member's phone, showing their photo and plan status. Staff mark themselves present here too.
 - **Attendance:** today's visitors, members who haven't come in for 10+ days, busy hours, and staff days present.
 - **Money:**
   - the day book: cash, UPI and card collected, and the cash that should be in the drawer;
   - expenses (owner only);
-  - reports for the last 6 months (owner only).
+  - reports (owner only): Day, Week, Month, Year and All time, each with the total, the change against the same stretch of the period before, a chart, a monthly target with the pace needed, members on a plan over 12 months, and the month-by-month table.
 - **Settings (owner):** gym details, UPI ID, plans and prices, discounts, staff logins, the wording of every WhatsApp message, importing members from Excel, and resetting the demo.
 
 WhatsApp buttons open WhatsApp with the message typed in; staff press Send. Nothing is sent automatically. Sample members have no real number attached, so WhatsApp asks which chat to use.
@@ -59,14 +61,14 @@ src/
   lib/               dates, rupees, WhatsApp links, receipt PDF, photo resizing, CSV import
 ```
 
-## Next: AWS
+## On AWS
 
-These are set up by hand in the AWS console, one at a time, in the Mumbai region:
+Set up by hand in the AWS console (Mumbai region); every name and setting is in `infra/console-resources.md`.
 
-1. **Cognito:** logins by phone number and password, with an owner, desk or trainer group.
-2. **DynamoDB:** the gym's data.
-3. **S3:** member photos.
-4. **Lambda and API Gateway:** the app's actions behind a login check.
-5. **EventBridge Scheduler:** updates the renewal and dues lists each morning.
+1. **Cognito:** logins by phone number and password, in an owner, desk or trainer group.
+2. **DynamoDB:** the gym's data, one table.
+3. **S3:** member photos (private), and receipt PDFs under `r/` in the website bucket.
+4. **Lambda** (`api/`) behind **API Gateway** with a login check.
+5. **CloudFront:** serves the website and `/app/`; the security headers allow the API, Cognito and the photos bucket.
 
-Then `src/data/store.ts` switches from the browser to the API, and `/app/` goes live on the website behind a **Staff login** link.
+Build with `npm run build` at the project root (website and app together into `dist/`).

@@ -1,7 +1,7 @@
 ---
 import Photo from '../Photo.astro';
 import MoreLink from '../MoreLink.astro';
-import { photoNames } from '../../data/gym';
+import { photoNames, photoPositions } from '../../data/gym';
 import { findPhoto } from '../../lib/photos';
 import { strings, pagePath, type Lang } from '../../lib/site';
 
@@ -41,6 +41,7 @@ const photos = photoSet === 'gym' ? gymPage.map((name, i) => (findPhoto(name) ? 
             <div class="floor__media">
               <Photo
                 name={photos[i]}
+                position={photoPositions[photos[i]!]}
                 alt={f.photoAlt}
                 placeholder={all.ui.photoComing}
                 ratio="4 / 3"

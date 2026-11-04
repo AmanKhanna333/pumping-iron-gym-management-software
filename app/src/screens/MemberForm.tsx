@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { db } from '../data/store';
 import { addMember, updateMember, updateEnquiry, type MemberInput } from '../data/actions';
-import { Page, Section, Field, Choice, Check, Avatar, toast, inputValue } from '../ui/kit';
+import { Page, Section, Field, Choice, Check, Avatar, Steps, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go, back } from '../router';
 import { cleanPhone, validPhone } from '../lib/format';
@@ -70,7 +70,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
     } else {
       const m = addMember(f);
       if (enquiry) updateEnquiry(enquiry.id, { status: 'joined', memberId: m.id }, 'Joined as a member');
-      toast(`${m.name} added. Now choose their plan.`);
+      toast(`${m.name} saved. Now choose their plan and payment.`);
       go(`/m/${m.id}/plan?new=1`, true);
     }
   };
@@ -89,6 +89,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
   return (
     <Page title={existing ? 'Edit details' : 'Add member'} backTo={existing ? `/m/${existing.id}` : '/members'}>
       <form class="form" onSubmit={save} noValidate>
+        {!existing && <Steps current={1} labels={['Member details', 'Plan and payment']} />}
         <Section title="Photo">
           <div class="row" style={{ gap: '16px' }}>
             <Avatar member={{ name: f.name || '?', photo: f.photo }} size="lg" />
@@ -252,7 +253,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
 
         <div class="form__actions">
           <button class="btn btn--primary btn--lg" type="submit">
-            {existing ? 'Save details' : 'Save and choose plan'}
+            {existing ? 'Save details' : 'Next: plan and payment'}
           </button>
           <button class="btn btn--lg btn--ghost" type="button" onClick={() => back(existing ? `/m/${existing.id}` : '/members')}>
             Cancel

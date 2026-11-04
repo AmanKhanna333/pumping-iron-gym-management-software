@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks';
 import { db, me } from '../data/store';
 import { can, dayStats, index, monthStats } from '../data/derive';
-import { addExpense, deleteExpense } from '../data/actions';
+import { addExpense, deleteExpense, saveSettings } from '../data/actions';
+import { compare, lifetime, memberTrend, series, targetPace, type Period } from '../data/revenue';
+import { ColumnChart, LineChart, Meter, useFontsReady } from '../ui/charts';
 import { Page, Section, Field, Choice, Empty, Sheet, Tile, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { href, path, match, go } from '../router';
@@ -243,39 +245,205 @@ function ExpenseSheet({ open, onClose }: { open: boolean; onClose: () => void })
   );
 }
 
+const PERIODS: [Period, string, string][] = [
+  ['day', 'Day', 'Today'],
+  ['week', 'Week', 'This week'],
+  ['month', 'Month', 'This month'],
+  ['year', 'Year', 'This year'],
+  ['all', 'All time', 'Since the start'],
+];
+const PREV: Record<Exclude<Period, 'all'>, string> = { day: 'yesterday', week: 'last week', month: 'last month', year: 'last year' };
+const CHART_TITLE: Record<Period, string> = {
+  day: 'Collected each day, last 14 days',
+  week: 'Collected each week, last 12 weeks',
+  month: 'Collected each month, last 12 months',
+  year: 'Collected each year',
+  all: 'Collected each year',
+};
+
+function Change({ change, prev, period }: { change: number | null; prev: number; period: Exclude<Period, 'all'> }) {
+  if (change === null) return <span class="delta">Nothing to compare with {PREV[period]} yet</span>;
+  const up = change >= 0;
+  const pct = Math.round(Math.abs(change) * 100);
+  return (
+    <span class={`delta ${up ? 'delta--up' : 'delta--down'}`}>
+      <span aria-hidden="true">{up ? '▲' : '▼'}</span> {pct}% {up ? 'more' : 'less'} than {PREV[period]} by now ({rupees(prev)})
+    </span>
+  );
+}
+
+function Target() {
+  const d = db.value!;
+  const target = d.settings.monthlyTarget ?? 0;
+  const [edit, setEdit] = useState(!target);
+  const [value, setValue] = useState(target ? String(target) : '');
+  const t = targetPace(d, target);
+  const save = (e: Event) => {
+    e.preventDefault();
+    const n = Math.round(Number(value) || 0);
+    saveSettings({ monthlyTarget: n > 0 ? n : undefined });
+    setEdit(false);
+    toast(n > 0 ? `Monthly target set to ${rupees(n)}` : 'Target removed');
+  };
+  return (
+    <Section
+      title={`Target for ${monthLabel(monthKey(today()), true)}`}
+      aside={
+        !edit && (
+          <button type="button" class="linkbtn" onClick={() => setEdit(true)}>
+            <Icon name="edit" size={16} /> Change
+          </button>
+        )
+      }
+    >
+      {edit ? (
+        <form class="panel panel--pad stack" onSubmit={save}>
+          <Field label="How much do you want to collect each month? (₹)" hint="It shows as a progress bar here, with the pace you need.">
+            {(fid, desc) => <input id={fid} aria-describedby={desc} class="input input--big" inputMode="numeric" value={value} onInput={(e) => setValue(inputValue(e).replace(/\D/g, ''))} />}
+          </Field>
+          <div class="row">
+            <button class="btn btn--primary" type="submit">
+              Save target
+            </button>
+            {target > 0 && (
+              <button class="btn btn--ghost" type="button" onClick={() => setEdit(false)}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div class="panel panel--pad stack">
+          <div class="row" style={{ alignItems: 'baseline' }}>
+            <span class="num" style={{ fontSize: '2rem' }}>
+              {rupees(t.got)}
+            </span>
+            <span class="muted grow">of {rupees(target)}</span>
+            <span class="num" style={{ fontSize: '1.375rem' }}>
+              {Math.round(t.share * 100)}%
+            </span>
+          </div>
+          <Meter value={t.got} max={target} label={`${rupees(t.got)} of the ${rupees(target)} target`} marker={t.pace} />
+          <p class="small muted">
+            {t.got >= target
+              ? 'Target reached. Well done!'
+              : t.daysLeft > 0
+                ? `${rupees(t.left)} to go in ${plural(t.daysLeft, 'day')}: about ${rupees(t.perDayNeeded)} a day. At this pace the month ends near ${rupees(t.pace)} (the mark on the bar).`
+                : `${rupees(t.left)} short on the last day of the month.`}
+          </p>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function Reports() {
   const d = db.value!;
-  const months = lastMonths(6);
+  useFontsReady();
+  const params = match('/money', path.value) ?? {};
+  const period: Period = (PERIODS.find(([p]) => p === params.period)?.[0] ?? 'month') as Period;
+  const setPeriod = (p: Period) => go(`/money?tab=reports${p === 'month' ? '' : `&period=${p}`}`, true);
+  const bars = series(d, period);
+  const life = lifetime(d);
+  const cmp = period === 'all' ? null : compare(d, period);
+  const trend = memberTrend(d, 12);
+  const months = lastMonths(12);
   const rows = months.map((k) => ({ key: k, ...monthStats(d, k) }));
-  const max = Math.max(1, ...rows.flatMap((r) => [r.income, r.spent]));
   const { list } = index(d);
   const onPlan = list.filter((v) => v.status !== 'expired' && v.status !== 'noplan');
   const byPlan = new Map<string, number>();
   for (const v of onPlan) byPlan.set(v.current!.planName, (byPlan.get(v.current!.planName) ?? 0) + 1);
-  const thisMonth = d.payments.filter((p) => monthKey(p.date) === monthKey(today()));
+  const range = period === 'all' ? { from: life.first, to: today() } : { from: cmp!.from, to: today() };
+  const inRange = d.payments.filter((p) => p.date >= range.from && p.date <= range.to);
   const modeTotals = { cash: 0, upi: 0, card: 0 };
-  for (const p of thisMonth) modeTotals[p.mode] += p.amount;
-  const cur = rows[rows.length - 1]!;
+  for (const p of inRange) modeTotals[p.mode] += p.amount;
+  const joined = d.members.filter((m) => m.joinedOn >= range.from && m.joinedOn <= range.to).length;
+  const label = PERIODS.find(([p]) => p === period)![2];
+
   return (
     <div class="stack">
-      <Section title="Income and expenses, last 6 months">
-        <div class="panel panel--pad stack">
-          <div class="legend" aria-hidden="true">
-            <span style={{ '--sw': 'var(--yellow)' } as never}>Income</span>
-            <span style={{ '--sw': '#6b6b6b' } as never}>Expenses</span>
-          </div>
-          <div class="bars" style={{ height: '180px', gap: '14px' }} role="img" aria-label={rows.map((r) => `${monthLabel(r.key)}: income ${rupees(r.income)}, expenses ${rupees(r.spent)}`).join('. ')}>
-            {rows.map((r) => (
-              <div class="bar">
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', width: '100%', height: '100%' }}>
-                  <div class="bar__fill" style={{ height: `${(r.income / max) * 100}%` }} />
-                  <div class="bar__fill bar__fill--quiet" style={{ height: `${(r.spent / max) * 100}%` }} />
-                </div>
-                <span class="bar__label">{monthLabel(r.key)}</span>
-              </div>
-            ))}
-          </div>
+      <div class="seg seg--wide" role="radiogroup" aria-label="Period">
+        {PERIODS.map(([p, name]) => (
+          <button type="button" role="radio" aria-checked={period === p} class="seg__btn" onClick={() => setPeriod(p)}>
+            {name}
+          </button>
+        ))}
+      </div>
+
+      <div class="hero-figure panel panel--pad">
+        <span class="hero-figure__label">
+          {label} {period !== 'all' && period !== 'day' && <span class="muted">(from {fmtDate(cmp!.from)})</span>}
+          {period === 'all' && <span class="muted">({fmtDate(life.first)} to today)</span>}
+        </span>
+        <span class="hero-figure__value">{rupees(period === 'all' ? life.total : cmp!.collected)}</span>
+        {cmp && <Change change={cmp.change} prev={cmp.prevCollected} period={period as Exclude<Period, 'all'>} />}
+        <span class="small muted">
+          {period === 'all'
+            ? `${plural(life.payments, 'payment')} · about ${rupees(life.perMonth)} a month${life.best ? ` · best month ${monthLabel(life.best.key, true)} (${rupees(life.best.amount)})` : ''}`
+            : `${plural(cmp!.payments, 'payment')} · ${plural(joined, 'new member')}${period !== 'day' && cmp!.prevWhole ? ` · ${PREV[period as Exclude<Period, 'all'>]} in full: ${rupees(cmp!.prevWhole)}` : ''}`}
+        </span>
+      </div>
+
+      <Section title={CHART_TITLE[period]}>
+        <div class="panel panel--pad">
+          <ColumnChart
+            label={CHART_TITLE[period]}
+            data={bars.map((b) => ({ label: b.label, long: b.long, value: b.collected, current: b.current, note: plural(b.payments, 'payment') }))}
+            format={rupees}
+            average={period !== 'year' && period !== 'all'}
+          />
+          <p class="small muted">The lighter bar is still running. Tap or hover over a bar to see its total.</p>
         </div>
+        <details class="numbers">
+          <summary>See the numbers</summary>
+          <div class="table-wrap" tabIndex={0} role="region" aria-label={CHART_TITLE[period]}>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>{period === 'day' ? 'Day' : period === 'week' ? 'Week' : period === 'month' ? 'Month' : 'Year'}</th>
+                  <th class="r">Collected</th>
+                  <th class="r">Payments</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...bars].reverse().map((b) => (
+                  <tr>
+                    <td>
+                      {b.long}
+                      {b.current ? ' (so far)' : ''}
+                    </td>
+                    <td class="r">{rupees(b.collected)}</td>
+                    <td class="r">{b.payments}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </Section>
+
+      {(period === 'month' || period === 'day' || period === 'week') && <Target />}
+
+      <Section title="Members on a plan, last 12 months">
+        <div class="panel panel--pad">
+          <LineChart
+            label="Members on a plan at the end of each month"
+            data={trend.map((m) => ({ label: m.label, long: m.long, value: m.members, note: `${plural(m.joined, 'new member')} joined` }))}
+            format={(v) => plural(v, 'member')}
+            unit={(v) => String(Math.round(v))}
+          />
+          <p class="small muted">
+            {trend.length > 1 && trend[trend.length - 1]!.members >= trend[0]!.members
+              ? `Up from ${trend[0]!.members} a year ago. `
+              : trend.length > 1
+                ? `Down from ${trend[0]!.members} a year ago: time to bring people back. `
+                : ''}
+            New members this month: {trend[trend.length - 1]?.joined ?? 0}.
+          </p>
+        </div>
+      </Section>
+
+      <Section title="Income and expenses by month">
         <div class="table-wrap" tabIndex={0} role="region" aria-label="Monthly income and expenses">
           <table class="table">
             <thead>
@@ -304,9 +472,7 @@ function Reports() {
             </tbody>
           </table>
         </div>
-        <p class="small muted">
-          {monthLabel(cur.key, true)} is still running. "Not renewed" counts plans that ended that month and haven't been renewed since.
-        </p>
+        <p class="small muted">The current month is still running. "Not renewed" counts plans that ended that month and haven't been renewed since.</p>
       </Section>
 
       <div class="grid-2">
@@ -322,7 +488,7 @@ function Reports() {
               ))}
           </div>
         </Section>
-        <Section title={`How people paid in ${monthLabel(monthKey(today()))}`}>
+        <Section title={`How people paid: ${label.toLowerCase()}`}>
           <div class="list">
             {(['upi', 'cash', 'card'] as PayMode[]).map((m) => (
               <div class="item" style={{ minHeight: '48px' }}>

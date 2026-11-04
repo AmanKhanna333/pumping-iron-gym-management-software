@@ -35,7 +35,7 @@ const KW: Record<string, string> = {
   home: 'home start main होम शुरुआत',
   plans: 'plans prices price fees fee cost rate charges membership monthly quarterly yearly discount offer student couple kitna kitni paise mahina saal प्लान कीमत फीस दाम रेट शुल्क पैसे छूट ऑफ़र मासिक महीना सालाना साल',
   gym: 'gym floors floor equipment machines cardio treadmill strength weights terrace calisthenics gallery photos pictures ac parking facilities जिम मशीन मंज़िल कार्डियो गैलरी फ़ोटो तस्वीरें सुविधा पार्किंग',
-  training: 'training programmes programs weight loss gain muscle body wedding sports army police seniors personal trainer pt diet vajan motapa ट्रेनिंग ट्रेनर वज़न वजन मोटापा बॉडी शादी डाइट आर्मी पुलिस',
+  training: 'training programmes programs weight loss gain muscle body wedding sports army police seniors personal trainer pt diet vajan motapa kickboxing boxing martial arts ट्रेनिंग ट्रेनर वज़न वजन मोटापा बॉडी शादी डाइट आर्मी पुलिस किकबॉक्सिंग बॉक्सिंग',
   coach: 'coach anil singh trainer owner कोच अनिल ट्रेनर मालिक',
   contact: 'contact visit timings time open hours map address location where enquiry form samay kahan संपर्क समय टाइम पता कहाँ नक्शा',
   faq: 'faq questions help ladies women safe सवाल जवाब मदद',
@@ -44,6 +44,9 @@ const KW: Record<string, string> = {
   directions: 'directions map route address location where kahan rasta रास्ता नक्शा पता कहाँ',
   pay: 'pay upi gpay phonepe paytm fees fee payment qr cash भुगतान पेमेंट फीस नकद',
   lang: 'hindi english language हिंदी अंग्रेज़ी भाषा',
+  install: 'install app download home screen apk android iphone ऐप इंस्टॉल डाउनलोड',
+  app: 'staff desk app login admin owner member payment renewal report स्टाफ़ ऐप लॉगिन',
+  attendance: 'attendance check in checkin present hazri biometric हाज़िरी हाजिरी चेक इन',
   aFees: 'fees fee price prices cost rate charges kitna kitni paise फीस कीमत दाम रेट शुल्क पैसे कितना कितनी',
   aTimings: 'time timing timings open hours close closed sunday morning evening samay kab khulta समय टाइम खुला बंद कब रविवार सुबह शाम',
   aWomen: 'ladies women woman female girls safe safety mahila महिला महिलाएं लेडीज़ लड़कियां सुरक्षित',
@@ -72,11 +75,17 @@ const actions: Item[] = [
   { key: 'directions', label: m.actions.directions, hint: m.actions.directionsHint, icon: 'nav', href: directionsLink, kw: KW.directions, external: true, tail: 'Maps' },
   { key: 'pay', label: m.actions.pay, hint: m.actions.payHint, icon: 'qr', href: `${pagePath('plans', lang)}#pay`, kw: KW.pay, tail: 'UPI' },
   { key: 'lang', label: m.actions.lang, hint: m.actions.langHint, icon: 'globe', href: pagePath(page, other), kw: KW.lang, tail: other === 'hi' ? 'हिंदी' : 'EN' },
+  { key: 'install', label: m.actions.install, hint: m.actions.installHint, icon: 'mobile', href: '#install', kw: KW.install },
+];
+const staff: Item[] = [
+  { key: 'app', label: m.staff.app, hint: m.staff.appHint, icon: 'grid', href: '/app/', kw: KW.app },
+  { key: 'attendance', label: m.staff.attendance, hint: m.staff.attendanceHint, icon: 'check', href: '/app/#/checkin', kw: KW.attendance },
 ];
 const groups = [
   { id: 'answers', name: m.groups.answers, items: answers },
   { id: 'goto', name: m.groups.goto, items: pages },
   { id: 'actions', name: m.groups.actions, items: actions },
+  { id: 'staff', name: m.groups.staff, items: staff },
 ];
 const menuText = { results: m.results, result: m.result, status: m.status };
 ---
@@ -129,7 +138,8 @@ const menuText = { results: m.results, result: m.result, status: m.status };
                 data-kw={`${it.label} ${it.hint} ${it.kw}`.toLowerCase()}
                 hidden={g.id === 'answers'}
                 target={it.external ? '_blank' : undefined}
-                rel={it.external ? 'noopener' : undefined}
+                rel={it.external ? 'noopener' : g.id === 'staff' ? 'nofollow' : undefined}
+                data-install={it.key === 'install' ? '' : undefined}
                 aria-current={g.id === 'goto' && it.key === page ? 'page' : undefined}
               >
                 <span class="cmd__well">

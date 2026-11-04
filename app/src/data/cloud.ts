@@ -408,6 +408,17 @@ export async function setStaffPassword(staffId: string, password: string): Promi
   await api('POST', '/staff/password', { id: staffId, password });
 }
 
+/** Saves the receipt PDF on the website and returns its link (the same link every time for a payment). */
+export async function receiptLink(paymentId: string, pdf: Blob): Promise<string> {
+  const bytes = new Uint8Array(await pdf.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const r = await api<{ url: string; payment: { id: string; receiptUrl: string } }>('POST', '/receipt-link', { paymentId, pdf: btoa(bin) });
+  const d = db.value;
+  if (d) replaceDb({ ...d, payments: d.payments.map((p) => (p.id === paymentId ? { ...p, receiptUrl: r.url } : p)) });
+  return r.url;
+}
+
 export interface AuditEntry {
   at: string;
   by: string;

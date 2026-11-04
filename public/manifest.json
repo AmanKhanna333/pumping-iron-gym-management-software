@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "Pumping Iron Gym",
+  "short_name": "Pumping Iron",
+  "description": "Plans, timings and trial day booking for Pumping Iron Gym, near Bhagat Singh Circle, Pilani.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "lang": "en-IN",
+  "categories": ["fitness", "health", "sports"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Plans and prices", "url": "/plans/", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Timings and map", "url": "/contact/", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "हिंदी में देखें", "url": "/hi/", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

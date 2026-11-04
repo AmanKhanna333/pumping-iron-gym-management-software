@@ -1,0 +1,51 @@
+---
+/** "Install the app": the steps for this phone. Opened by any [data-install] link (footer, quick menu). */
+import { strings, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const s = strings[lang].install;
+---
+<dialog class="install-dlg" id="install-dialog" aria-labelledby="install-title">
+  <h2 id="install-title" class="install-dlg__title">{s.title}</h2>
+  <p class="install-dlg__intro">{s.intro}</p>
+  <ol data-platform="ios" hidden>{s.ios.map((step) => <li>{step}</li>)}</ol>
+  <ol data-platform="android" hidden>{s.android.map((step) => <li>{step}</li>)}</ol>
+  <ol data-platform="other">{s.other.map((step) => <li>{step}</li>)}</ol>
+  <form method="dialog">
+    <button class="btn btn--primary" type="submit">{s.close}</button>
+  </form>
+</dialog>
+
+<style>
+  .install-dlg {
+    width: min(440px, calc(100vw - 32px));
+    padding: 24px;
+    border: 1px solid var(--line-2);
+    border-radius: 16px;
+    background: #181818;
+    color: var(--ink);
+  }
+  .install-dlg::backdrop {
+    background: rgba(0, 0, 0, 0.7);
+  }
+  .install-dlg__title {
+    margin: 0 0 6px;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    text-transform: uppercase;
+  }
+  .install-dlg__intro {
+    margin: 0 0 14px;
+    color: var(--ink-2);
+  }
+  .install-dlg ol {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 20px;
+    padding-left: 22px;
+    font-size: 1.0625rem;
+  }
+</style>

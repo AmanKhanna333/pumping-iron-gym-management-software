@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { db, signIn, DEMO } from '../data/store';
+import { InstallItem } from '../ui/Install';
 import { signInCloud, signInNotice, type SignInStep } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { cleanPhone, initials, validPhone } from '../lib/format';
@@ -127,47 +128,50 @@ function PhoneLogin() {
         </p>
       )}
       {!step ? (
-        <form class="form" onSubmit={submit} noValidate>
-          <Field label="Mobile number">
-            {(id) => (
-              <input
-                id={id}
-                class="input"
-                type="tel"
-                inputMode="numeric"
-                autoComplete="username"
-                value={phone}
-                onInput={(e) => setPhone(inputValue(e))}
-                placeholder="10 digits"
-              />
+        <>
+          <form class="form" onSubmit={submit} noValidate>
+            <Field label="Mobile number">
+              {(id) => (
+                <input
+                  id={id}
+                  class="input"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="username"
+                  value={phone}
+                  onInput={(e) => setPhone(inputValue(e))}
+                  placeholder="10 digits"
+                />
+              )}
+            </Field>
+            <Field label="Password">
+              {(id) => (
+                <input
+                  id={id}
+                  class="input"
+                  type={pwType}
+                  autoComplete="current-password"
+                  value={password}
+                  onInput={(e) => setPassword(inputValue(e))}
+                />
+              )}
+            </Field>
+            <label class="check">
+              <input type="checkbox" checked={show} onChange={(e) => setShow((e.currentTarget as HTMLInputElement).checked)} />
+              <span>Show password</span>
+            </label>
+            {error && (
+              <p class="field__error" role="alert">
+                {error}
+              </p>
             )}
-          </Field>
-          <Field label="Password">
-            {(id) => (
-              <input
-                id={id}
-                class="input"
-                type={pwType}
-                autoComplete="current-password"
-                value={password}
-                onInput={(e) => setPassword(inputValue(e))}
-              />
-            )}
-          </Field>
-          <label class="check">
-            <input type="checkbox" checked={show} onChange={(e) => setShow((e.currentTarget as HTMLInputElement).checked)} />
-            <span>Show password</span>
-          </label>
-          {error && (
-            <p class="field__error" role="alert">
-              {error}
-            </p>
-          )}
-          <button class="btn btn--primary btn--block" type="submit" disabled={busy}>
-            {busy ? 'Signing in…' : 'Sign in'}
-          </button>
-          <p class="small muted">Forgot your password? Ask the owner to set a new one in Settings, Staff.</p>
-        </form>
+            <button class="btn btn--primary btn--block" type="submit" disabled={busy}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+            <p class="small muted">Forgot your password? Ask the owner to set a new one in Settings, Staff.</p>
+          </form>
+          <InstallItem />
+        </>
       ) : (
         <form class="form" onSubmit={choose} noValidate>
           <Field label="New password" hint={PASSWORD_RULES}>

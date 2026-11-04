@@ -59,10 +59,11 @@ for dir in "${FINGERPRINTED[@]}"; do
   done
 done
 
-# 2. Pages, icons, sitemap and the rest. --delete removes files that are no longer in the build.
+# 2. Pages, icons, sitemap and the rest. --delete removes files that are no longer in the build
+#    (never r/: receipt PDFs the app saved there).
 #    _headers is only for other hosts; CloudFront sets the same headers itself.
 aws s3 sync "$DIST" "s3://$BUCKET" --region "$REGION" --only-show-errors \
-  --cache-control "$SHORT" --exclude "_astro/*" --exclude "app/assets/*" --exclude "_headers" "${KEEP_APP[@]}" --delete
+  --cache-control "$SHORT" --exclude "_astro/*" --exclude "app/assets/*" --exclude "r/*" --exclude "_headers" "${KEEP_APP[@]}" --delete
 
 # 3. Clear CloudFront's copies so the new version shows straight away.
 INVALIDATION="$(aws cloudfront create-invalidation --region "$REGION" --distribution-id "$DIST_ID" --paths "/*" \

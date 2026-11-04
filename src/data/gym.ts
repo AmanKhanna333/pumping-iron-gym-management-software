@@ -109,3 +109,9 @@ export const photoNames = {
   terraceGym: 'floor-terrace-gym',
   gallery: ['gallery-1', 'gallery-2', 'gallery-3', 'gallery-4', 'gallery-5', 'gallery-6'],
 } as const;
+
+/** Which part of a photo stays in view when its box crops it (CSS object-position). */
+export const photoPositions: Record<string, string | undefined> = {
+  'floor-cardio': '50% 46%',
+  'floor-cardio-gym': '50% 46%',
+};

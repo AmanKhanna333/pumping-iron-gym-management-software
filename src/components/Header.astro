@@ -41,6 +41,11 @@ const navIds: PageId[] = ['plans', 'gym', 'training', 'coach', 'contact', 'faq']
             </a>
           </li>
         ))}
+        <li class="header__staff">
+          <a href="/app/" rel="nofollow">
+            {s.nav.app}
+          </a>
+        </li>
       </ul>
     </nav>
 
@@ -170,6 +175,17 @@ const navIds: PageId[] = ['plans', 'gym', 'training', 'coach', 'contact', 'faq']
     height: 3px;
     border-radius: 2px;
     background: var(--gold-btn);
+  }
+
+  /* The staff app sits at the end of the menu, quieter than the pages. */
+  .header__staff {
+    margin-left: 4px;
+    padding-left: 6px;
+    border-left: 1px solid var(--line-2);
+  }
+  .header__nav .header__staff a {
+    color: var(--ink-3);
+    font-size: 0.9375rem;
   }
 
   .header__actions {

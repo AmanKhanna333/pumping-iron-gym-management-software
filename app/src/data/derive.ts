@@ -77,7 +77,7 @@ export function index(db: DB): Index {
         status = 'paused';
         pausedTill = pause.to;
       } else if (daysLeft < 0) status = 'expired';
-      else if (daysLeft <= 7) status = 'expiring';
+      else if (daysLeft <= DUE_SOON_DAYS) status = 'expiring';
       else status = 'active';
     }
     views.set(member.id, {
@@ -105,9 +105,15 @@ export const paidFor = (db: DB, refId: string): number => index(db).paid.get(ref
 export const balanceOf = (db: DB, item: { id: string; price: number }): number =>
   Math.max(0, item.price - paidFor(db, item.id));
 
+/** Plans in the order people think of them: shortest first. */
+export const byLength = <T extends { months: number; price: number }>(plans: T[]): T[] => [...plans].sort((a, b) => a.months - b.months || a.price - b.price);
+
+/** Renewals and dues start showing this many days before the date. */
+export const DUE_SOON_DAYS = 5;
+
 /** Which renewal message fits, based on days left. */
 export function renewalStage(daysLeft: number): TemplateKey | null {
-  if (daysLeft > 7) return null;
+  if (daysLeft > DUE_SOON_DAYS) return null;
   if (daysLeft >= 4) return 'remind7';
   if (daysLeft >= 1) return 'remind3';
   if (daysLeft === 0) return 'remindToday';

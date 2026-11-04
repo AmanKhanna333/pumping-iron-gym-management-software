@@ -1,0 +1,57 @@
+/*
+ * Pumping Iron Desk: lets the app open without internet.
+ * Pages: fresh from the internet when there is one, the last copy when there isn't.
+ * Files in assets/ have their version in the name, so a saved copy is always right.
+ * The gym's data never goes through here: it comes from the API and is kept by the app itself.
+ */
+const SHELL = 'desk-shell-v1';
+const ASSETS = 'desk-assets-v1';
+const BASE = new URL('./', self.location).pathname; // "/app/"
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL)
+      .then((c) => c.add(BASE))
+      .catch(() => undefined),
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key.startsWith('desk-') && key !== SHELL && key !== ASSETS) await caches.delete(key);
+      await self.clients.claim();
+    })(),
+  );
+});
+
+async function freshFirst(request) {
+  const cache = await caches.open(SHELL);
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(BASE, response.clone());
+    return response;
+  } catch {
+    return (await cache.match(BASE)) || Response.error();
+  }
+}
+
+async function savedFirst(request) {
+  const cache = await caches.open(ASSETS);
+  const saved = await cache.match(request);
+  if (saved) return saved;
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response.clone());
+  return response;
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
+  if (request.mode === 'navigate') event.respondWith(freshFirst(request));
+  else if (url.pathname.startsWith(`${BASE}assets/`)) event.respondWith(savedFirst(request));
+});

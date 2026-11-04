@@ -25,13 +25,14 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | S3 bucket (member photos) | `pumping-iron-desk-photos-2026`, private, CORS: GET/PUT from the CloudFront address |
 | DynamoDB table | `pumping-iron-desk`, keys `pk` + `sk` (strings), on-demand, deletion protection, PITR 35 days |
 | Lambda function | `pumping-iron-desk-api`, Node.js 22.x, arm64, 512 MB, 15 s, handler `index.handler`, code from `api/` (`npm --prefix api run build` makes the zip) |
-| Lambda settings | `TABLE=pumping-iron-desk`, `PHOTOS_BUCKET=pumping-iron-desk-photos-2026`, `USER_POOL_ID=ap-south-1_GtOsQSgUm` |
-| Lambda role permission | inline policy `pumping-iron-desk-api-access`: the table, `members/*` in the photos bucket, staff-login admin actions on the user pool |
+| Lambda settings | `TABLE=pumping-iron-desk`, `PHOTOS_BUCKET=pumping-iron-desk-photos-2026`, `USER_POOL_ID=ap-south-1_GtOsQSgUm`, `RECEIPTS_BUCKET=pumping-iron-gym-site`, `SITE_URL=https://d1uijlrasy0kvf.cloudfront.net` (change SITE_URL at the domain step) |
+| Lambda role permission | inline policy `pumping-iron-desk-api-access`: the table, `members/*` in the photos bucket, `r/*` in the site bucket (receipt PDFs), staff-login admin actions on the user pool |
 | API Gateway (HTTP API) | `pumping-iron-desk-api`, `https://9i6t3xule6.execute-api.ap-south-1.amazonaws.com` |
 | API routes | `GET /{proxy+}` and `POST /{proxy+}` (JWT authorizer `staff-login`), `GET /health` (open); stage `$default`, auto-deploy |
 | API sign-in check | JWT issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_GtOsQSgUm`, audience = the app client ID |
 | API CORS | origin `https://d1uijlrasy0kvf.cloudfront.net`; headers authorization, content-type; methods GET, POST, OPTIONS; max age 600 |
 | API throttling | burst 50, rate 20 |
 | App address | `https://d1uijlrasy0kvf.cloudfront.net/app/` (files in the site bucket under `app/`) |
+| Receipt PDFs | `r/<random>.pdf` in the site bucket, sent to members as links; never delete `r/` when uploading the site |
 
 These values are also in `app/src/config.ts`.

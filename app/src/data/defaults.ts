@@ -29,7 +29,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
 };
 
 export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
-  remind7: 'Renewal: 7 days before',
+  remind7: 'Renewal: 5 days before',
   remind3: 'Renewal: 3 days before',
   remindToday: 'Renewal: on the last day',
   remindAfter: 'Renewal: after it ends',
