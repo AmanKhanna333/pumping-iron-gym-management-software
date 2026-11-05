@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
-import { db, me } from '../data/store';
+import { db, me, DEMO } from '../data/store';
 import { can, viewOf, renewalStage, reminderSent, balanceOf, paidFor, type MemberView } from '../data/derive';
-import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder } from '../data/actions';
+import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere, removeDeletedPayments } from '../data/actions';
+import { deleteMemberCloud } from '../data/cloud';
 import { Page, Section, Avatar, StatusPill, Empty, Sheet, Field, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
-import { href } from '../router';
+import { go, href } from '../router';
 import { addDays, daysBetween, fmtDate, fmtDay, fmtTime, isoDateOf, relDays, today, fmtWeekday } from '../lib/dates';
 import { fmtPhone, plural, rupees } from '../lib/format';
 import { telLink } from '../lib/whatsapp';
@@ -20,6 +21,7 @@ export function MemberProfile({ id }: { id: string }) {
   const v = viewOf(d, id);
   const [tab, setTab] = useState<Tab>('plan');
   const [pausing, setPausing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   if (!v) return <NotFound />;
   const m = v.member;
 
@@ -38,9 +40,16 @@ export function MemberProfile({ id }: { id: string }) {
       sub={`Member no. ${m.no}`}
       backTo="/members"
       actions={
-        <a class="icon-btn" href={href(`/m/${m.id}/edit`)} aria-label="Edit details">
-          <Icon name="edit" />
-        </a>
+        <>
+          <a class="btn btn--sm topbar__edit" href={href(`/m/${m.id}/edit`)} aria-label="Edit details">
+            <Icon name="edit" size={18} /> <span class="topbar__edit-label">Edit</span>
+          </a>
+          {role === 'owner' && (
+            <button class="icon-btn" type="button" aria-label={`Delete ${m.name}`} onClick={() => setDeleting(true)}>
+              <Icon name="trash" />
+            </button>
+          )}
+        </>
       }
     >
       <div class="row" style={{ gap: '16px', alignItems: 'center' }}>
@@ -149,6 +158,7 @@ export function MemberProfile({ id }: { id: string }) {
       </div>
 
       {v.current && <PauseSheet open={pausing} onClose={() => setPausing(false)} v={v} />}
+      {deleting && <DeleteSheet v={v} onClose={() => setDeleting(false)} />}
     </Page>
   );
 }
@@ -460,6 +470,98 @@ function PauseSheet({ open, onClose, v }: { open: boolean; onClose: () => void; 
       >
         Pause membership
       </button>
+    </Sheet>
+  );
+}
+
+/** Owner only: delete a member for good. Payments stay as "Deleted member" unless the owner removes them too. */
+function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
+  const d = db.value!;
+  const m = v.member;
+  const payments = d.payments.filter((p) => p.memberId === m.id);
+  const total = payments.reduce((s, p) => s + p.amount, 0);
+  const [removePayments, setRemovePayments] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const ready = typed.trim().toUpperCase() === 'DELETE';
+  const name = firstName(m.name);
+
+  const remove = async () => {
+    setBusy(true);
+    setProblem('');
+    try {
+      let warnings: string[] = [];
+      if (DEMO) deleteMemberHere(m.id, removePayments);
+      else warnings = await deleteMemberCloud(m.id, removePayments);
+      go('/members', true);
+      if (warnings.length) toast(`${m.name} deleted. ${warnings[0]}`);
+      else if (payments.length && !removePayments)
+        toast(`${m.name} deleted. Their payments stay as "Deleted member".`, {
+          label: 'Remove payments too',
+          run: () => {
+            const n = removeDeletedPayments(m.id);
+            toast(`${plural(n, 'payment', 'payments')} removed`);
+          },
+        });
+      else toast(`${m.name} deleted`);
+    } catch (e) {
+      setProblem((e as Error).message || 'Could not delete. Try again.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open title={`Delete ${m.name}?`} onClose={onClose}>
+      <div class="stack">
+        <p>
+          This removes {name}'s details, photo, health answers, notes, plans, visits and greeting ticks, from every phone. It can't be undone in the app.
+        </p>
+        <p class="panel panel--pad small">
+          <strong>Has {name} just left the gym?</strong> You don't need to delete them. When a plan ends they stay as a past member, for festival greetings and offers to come back.
+        </p>
+        {payments.length > 0 && (
+          <div class="stack" role="radiogroup" aria-label="Their payments">
+            <label class="choice">
+              <input type="radio" name="del-pay" checked={!removePayments} onChange={() => setRemovePayments(false)} />
+              <span>
+                <strong>
+                  Keep their {plural(payments.length, 'payment', 'payments')} ({rupees(total)}) as "Deleted member"
+                </strong>
+                <span class="small muted" style={{ display: 'block' }}>
+                  Recommended. Income reports and receipt numbers stay right. Their name and number are removed.
+                </span>
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="del-pay" checked={removePayments} onChange={() => setRemovePayments(true)} />
+              <span>
+                <strong>Remove their payments too</strong>
+                <span class="small muted" style={{ display: 'block' }}>
+                  Income reports go down by {rupees(total)}.
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
+        <Field label="Type DELETE to confirm">
+          {(fid) => <input id={fid} class="input" autocomplete="off" autocapitalize="characters" value={typed} onInput={(e) => setTyped(inputValue(e))} />}
+        </Field>
+        {!DEMO && !navigator.onLine && <p class="small due">Deleting needs the internet. Try again when this phone is online.</p>}
+        {problem && (
+          <p class="small due" role="alert">
+            {problem}
+          </p>
+        )}
+        <div class="row">
+          <button class="btn btn--danger" type="button" disabled={!ready || busy || (!DEMO && !navigator.onLine)} onClick={() => void remove()}>
+            <Icon name="trash" size={18} /> {busy ? 'Deleting…' : 'Delete for good'}
+          </button>
+          <button class="btn btn--ghost" type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+        </div>
+      </div>
     </Sheet>
   );
 }

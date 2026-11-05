@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { db, me } from '../data/store';
 import { index, can } from '../data/derive';
-import { markReminder, saveSettings } from '../data/actions';
+import { clearReminders, markReminder, saveSettings, unmarkReminder } from '../data/actions';
 import {
   AUDIENCE_HINT,
   AUDIENCE_LABEL,
@@ -15,22 +15,23 @@ import {
   festivalMessage,
   messageKey,
   offerKey,
+  SOURCE_LABEL,
   templateFor,
   upcomingFestivals,
   type Audience,
   type Festival,
   type Lang,
 } from '../data/festivals';
-import { Page, Section, Field, Empty, Avatar, WaButton, toast, inputValue } from '../ui/kit';
+import { Page, Section, Field, Empty, Avatar, WaButton, Sheet, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go, href, match, path } from '../router';
-import { fmtDay, fmtWeekday, relDays, today } from '../lib/dates';
+import { fmtDay, fmtTime, fmtWeekday, isoDateOf, relDays, today } from '../lib/dates';
 import { firstName, memberWa } from '../lib/messages';
 import { waLink } from '../lib/whatsapp';
 import { plural } from '../lib/format';
 import { greetingCard } from '../lib/card';
 import { shareFile } from '../lib/pdf';
-import type { DB } from '../data/types';
+import type { DB, ReminderSent } from '../data/types';
 
 interface Person {
   id: string;
@@ -78,6 +79,8 @@ function people(d: DB, audience: Audience): Person[] {
 }
 
 const stageOf = (f: Festival, a: Audience) => `fest:${f.id}:${a}` as const;
+/** "today 10:30 am", or "5 Nov" for another day. */
+const fmtWhen = (iso: string) => (isoDateOf(iso) === today() ? `today ${fmtTime(iso)}` : fmtDay(isoDateOf(iso)));
 
 export function Festivals() {
   const d = db.value!;
@@ -100,6 +103,11 @@ export function Festivals() {
     return (
       <Page title="Festival greetings">
         <Empty>No festivals in the calendar for the next two months.</Empty>
+        <p>
+          <a class="linkbtn" href={href('/festivals/dates')}>
+            See all festival dates
+          </a>
+        </p>
       </Page>
     );
   }
@@ -213,6 +221,12 @@ function FestivalHero({ f, lang, setLang, owner }: { f: Festival; lang: Lang; se
               </>
             )}
           </p>
+          <p class="small muted">
+            Date from: {SOURCE_LABEL[f.source].toLowerCase()}.{' '}
+            <a class="linkbtn" href={href('/festivals/dates')}>
+              All festival dates
+            </a>
+          </p>
           {editDate && (
             <div class="row" style={{ marginTop: '8px' }}>
               <input class="input" type="date" aria-label={`${f.name} date`} value={date} onInput={(e) => setDate(inputValue(e))} style={{ maxWidth: '200px' }} />
@@ -267,15 +281,16 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
   const saved = templateFor(d, f, audience, lang);
   const [template, setTemplate] = useState(saved);
   const [editing, setEditing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [restart, setRestart] = useState(false);
   const rows = useMemo(() => people(d, audience).sort((a, b) => a.name.localeCompare(b.name)), [d, audience]);
   const stage = stageOf(f, audience);
-  const sentAt = new Map(d.reminders.filter((r) => r.stage === stage).map((r) => [r.memberId, r]));
+  // The latest tick for each person (sending again adds a new one).
+  const sentAt = new Map<string, ReminderSent>();
+  for (const r of d.reminders) if (r.stage === stage && (sentAt.get(r.memberId)?.at ?? '') < r.at) sentAt.set(r.memberId, r);
   const unsent = rows.filter((p) => !sentAt.has(p.id));
   const textFor = (name?: string) => festivalMessage(d, f, audience, lang, { name: name ? firstName(name) : undefined, template });
   const linkFor = (p: Person) => (audience === 'leads' ? waLink(p.sample ? undefined : p.phone, textFor(p.name)) : memberWa(p, textFor(p.name)));
-  const mark = (p: Person) => {
-    if (!sentAt.has(p.id)) markReminder(p.id, f.date, stage);
-  };
 
   const preview = textFor(audience === 'everyone' ? undefined : rows[0]?.name ?? 'Ramesh');
   const copy = async () => {
@@ -295,6 +310,12 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
     setEditing(false);
     toast(`Wording saved for ${AUDIENCE_LABEL[audience].toLowerCase()}, every ${f.name}`);
   };
+  const startAgain = () => {
+    const n = clearReminders(stage);
+    setRestart(false);
+    toast(`Ticks cleared for ${plural(n, 'person', 'people')}. Everyone shows as not sent.`);
+  };
+  const minutes = Math.max(1, Math.round((unsent.length * 6) / 60));
 
   return (
     <div class="stack">
@@ -355,16 +376,30 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
               : 'No open enquiries. People who ask on the website or at the desk show up here.'}
         </Empty>
       ) : (
-        <Section title={unsent.length ? `${plural(rows.length - unsent.length, 'person', 'people')} sent, ${unsent.length} to go` : `All ${rows.length} sent`}>
+        <Section
+          title={unsent.length ? `${plural(rows.length - unsent.length, 'person', 'people')} sent, ${unsent.length} to go` : `All ${rows.length} sent`}
+          aside={
+            sentAt.size > 0 && (
+              <button type="button" class="linkbtn" onClick={() => setRestart(true)}>
+                <Icon name="refresh" size={16} /> Start again
+              </button>
+            )
+          }
+        >
           <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={rows.length} aria-valuenow={rows.length - unsent.length} aria-label="Greetings sent">
             <span style={{ width: `${((rows.length - unsent.length) / rows.length) * 100}%` }} />
           </div>
-          {unsent[0] && (
-            <div class="panel panel--pad row">
-              <span class="grow">
-                Next: <strong>{unsent[0].name}</strong>
-              </span>
-              <WaButton href={linkFor(unsent[0])} label={`Send to ${firstName(unsent[0].name)}`} onSent={() => mark(unsent[0]!)} />
+          {unsent.length > 0 && (
+            <div class="panel panel--pad sendall-start">
+              <div class="grow stack" style={{ gap: '2px' }}>
+                <strong>
+                  {unsent.length === rows.length ? `Send to all ${rows.length}` : `Carry on: ${unsent.length} left`}
+                </strong>
+                <span class="small muted">One at a time, each with their own name. About {plural(minutes, 'minute', 'minutes')}.</span>
+              </div>
+              <button class="btn btn--wa btn--lg" type="button" onClick={() => setSending(true)}>
+                <Icon name="chat" size={18} /> {unsent.length === rows.length ? 'Start sending' : 'Carry on'}
+              </button>
             </div>
           )}
           <div class="list">
@@ -384,15 +419,18 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
                       {p.name}
                     </span>
                     <span class="item__sub" style={{ display: 'block' }}>
-                      {s ? `Sent by ${s.by}` : p.sub}
+                      {s ? `Sent by ${s.by}, ${fmtWhen(s.at)}` : p.sub}
                     </span>
                   </a>
                   {s ? (
-                    <span class="sent" aria-label="Sent">
-                      <Icon name="check" size={18} /> Sent
+                    <span class="row" style={{ gap: '4px', flexWrap: 'nowrap' }}>
+                      <span class="sent">
+                        <Icon name="check" size={18} /> Sent
+                      </span>
+                      <WaButton small ghost href={linkFor(p)} label="Again" onSent={() => markReminder(p.id, f.date, stage)} />
                     </span>
                   ) : (
-                    <WaButton small href={linkFor(p)} label="Send" onSent={() => mark(p)} />
+                    <WaButton small href={linkFor(p)} label="Send" onSent={() => markReminder(p.id, f.date, stage)} />
                   )}
                 </div>
               );
@@ -400,6 +438,156 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
           </div>
         </Section>
       )}
+
+      {sending && <SendAll f={f} audience={audience} rows={rows} stage={stage} textFor={textFor} linkFor={linkFor} lang={lang} onClose={() => setSending(false)} />}
+      <Sheet open={restart} title="Start again?" onClose={() => setRestart(false)}>
+        <div class="stack">
+          <p>
+            This clears the {plural(sentAt.size, 'tick', 'ticks')} for {f.name}, {AUDIENCE_LABEL[audience].toLowerCase()}, so everyone shows as not sent and you can go through the list once more. Nothing is sent by itself.
+          </p>
+          <div class="row">
+            <button class="btn btn--primary" type="button" onClick={startAgain}>
+              Clear the ticks
+            </button>
+            <button class="btn btn--ghost" type="button" onClick={() => setRestart(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </div>
+  );
+}
+
+/** How many to send before suggesting a short break: WhatsApp can limit numbers that send very fast. */
+const BREAK_EVERY = 50;
+
+/** "Send to all": one person at a time, with a big Send button that opens WhatsApp with their name filled in. */
+function SendAll(props: {
+  f: Festival;
+  audience: Audience;
+  rows: Person[];
+  stage: `fest:${string}`;
+  lang: Lang;
+  textFor: (name?: string) => string;
+  linkFor: (p: Person) => string;
+  onClose: () => void;
+}) {
+  const { f, audience, rows, stage } = props;
+  const d = db.value!;
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [last, setLast] = useState<{ r: ReminderSent; name: string } | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [count, setCount] = useState(0);
+  const [pause, setPause] = useState(false);
+  const sent = new Set(d.reminders.filter((r) => r.stage === stage).map((r) => r.memberId));
+  const left = rows.filter((p) => !sent.has(p.id));
+  const queue = left.filter((p) => !skipped.includes(p.id));
+  const p = queue[0];
+  const done = rows.length - left.length;
+
+  const onSend = () => {
+    if (!p) return;
+    setOpening(true);
+    // WhatsApp opens straight away; the tick and the next person follow a moment later,
+    // so a quick second tap can't go to the next person by mistake.
+    setTimeout(() => {
+      const r = markReminder(p.id, f.date, stage);
+      setLast({ r, name: p.name });
+      setOpening(false);
+      const n = count + 1;
+      setCount(n);
+      if (n % BREAK_EVERY === 0 && queue.length > 1) setPause(true);
+    }, 900);
+  };
+  const undo = () => {
+    if (!last) return;
+    unmarkReminder(last.r);
+    toast(`${firstName(last.name)} shows as not sent again`);
+    setLast(null);
+  };
+
+  return (
+    <Sheet open title={`Send to all: ${AUDIENCE_LABEL[audience]}`} onClose={props.onClose}>
+      <div class="stack sendall">
+        <div>
+          <p class="small muted" aria-live="polite">
+            {done} of {rows.length} sent{skipped.length ? `, ${skipped.length} skipped` : ''}
+          </p>
+          <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={rows.length} aria-valuenow={done} aria-label="Greetings sent">
+            <span style={{ width: `${(done / rows.length) * 100}%` }} />
+          </div>
+        </div>
+
+        {pause ? (
+          <div class="panel panel--pad stack">
+            <strong>{count} sent. Take a short break.</strong>
+            <p class="small">WhatsApp can limit a number that sends a lot of messages very fast. A few minutes' pause keeps the gym's number safe.</p>
+            <button class="btn btn--primary" type="button" onClick={() => setPause(false)}>
+              Carry on
+            </button>
+          </div>
+        ) : p ? (
+          <div class="stack">
+            <div class="row" style={{ flexWrap: 'nowrap' }}>
+              {audience === 'leads' ? (
+                <span class="avatar" aria-hidden="true">
+                  <Icon name="chat" size={18} />
+                </span>
+              ) : (
+                <Avatar member={p} />
+              )}
+              <div class="grow">
+                <p class="sendall__name">{p.name}</p>
+                <p class="small muted">{p.sub}</p>
+              </div>
+            </div>
+            <details class="sendall__msg">
+              <summary>See the message</summary>
+              <p class="bubble" lang={props.lang}>
+                {props.textFor(p.name)}
+              </p>
+            </details>
+            <WaButton big block busy={opening} href={props.linkFor(p)} label={opening ? 'Opening WhatsApp…' : `Send to ${firstName(p.name)}`} onSent={onSend} />
+            <div class="row">
+              <button
+                class="btn btn--sm btn--ghost"
+                type="button"
+                disabled={opening}
+                onClick={() => setSkipped([...skipped, p.id])}
+              >
+                Skip {firstName(p.name)}
+              </button>
+              {last && (
+                <button class="btn btn--sm btn--ghost" type="button" disabled={opening} onClick={undo}>
+                  Not sent to {firstName(last.name)}? Undo
+                </button>
+              )}
+            </div>
+            <p class="small muted">After you press Send in WhatsApp, come back here: {queue[1] ? `${firstName(queue[1].name)} is next.` : 'that was the last one.'}</p>
+          </div>
+        ) : (
+          <div class="panel panel--pad stack">
+            <strong>{skipped.length ? `Everyone done except ${plural(skipped.length, 'skipped person', 'skipped people')}.` : `All ${rows.length} sent.`}</strong>
+            {skipped.length > 0 ? (
+              <button class="btn btn--primary" type="button" onClick={() => setSkipped([])}>
+                Go through the skipped
+              </button>
+            ) : (
+              <p class="small">The greetings for {f.name} are done. Thank you!</p>
+            )}
+            {last && (
+              <button class="btn btn--sm btn--ghost" type="button" onClick={undo}>
+                Not sent to {firstName(last.name)}? Undo
+              </button>
+            )}
+          </div>
+        )}
+
+        <button class="btn btn--ghost" type="button" onClick={props.onClose}>
+          {p ? 'Stop for now' : 'Close'}
+        </button>
+      </div>
+    </Sheet>
   );
 }

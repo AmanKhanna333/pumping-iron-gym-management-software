@@ -7,10 +7,14 @@ export const fillTemplate = (template: string, vars: Record<string, string | num
 /**
  * Link that opens WhatsApp with the message typed in; staff press Send themselves.
  * Sample people in the demo get no number, so WhatsApp asks which chat to use (no stranger gets a message).
+ *
+ * WhatsApp's own send address, not wa.me: wa.me forwards to it, and that forward breaks emoji and some
+ * symbols into "?" boxes on many phones and on WhatsApp Desktop.
  */
 export const waLink = (phone: string | undefined, text: string): string => {
   const d = phone ? cleanPhone(phone) : '';
-  return d.length === 10 ? `https://wa.me/91${d}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const t = encodeURIComponent(text);
+  return d.length === 10 ? `https://api.whatsapp.com/send?phone=91${d}&text=${t}` : `https://api.whatsapp.com/send?text=${t}`;
 };
 
 export const telLink = (phone: string): string => `tel:+91${cleanPhone(phone)}`;

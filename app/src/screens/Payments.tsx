@@ -440,7 +440,7 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
   const ref = p?.for.refId ? [...d.memberships, ...d.pt].find((x) => x.id === p.for.refId) : undefined;
   const balance = ref ? balanceOf(d, ref) : 0;
   useEffect(() => {
-    if (DEMO || !p || p.receiptUrl || waitingToSave || link === 'making' || !navigator.onLine) return;
+    if (DEMO || !p || p.receiptUrl || p.deletedMember || waitingToSave || link === 'making' || !navigator.onLine) return;
     let live = true;
     setLink('making');
     receiptPdf(d, p, balance)
@@ -462,7 +462,7 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
       amount: p.amount.toLocaleString('en-IN'),
       mode: MODE_LABEL[p.mode],
       balance: balance.toLocaleString('en-IN'),
-    }) + (p.receiptUrl ? `\n\n📄 Receipt PDF: ${p.receiptUrl}` : '');
+    }) + (p.receiptUrl ? `\n\nReceipt PDF: ${p.receiptUrl}` : '');
   const sample = member?.sample ?? (p.enquiryId ? d.enquiries.find((e) => e.id === p.enquiryId)?.sample : false);
   const wa = waLink(sample ? undefined : p.payerPhone, text);
   const backTo = member ? `/m/${member.id}` : p.enquiryId ? `/e/${p.enquiryId}` : '/money';
@@ -526,8 +526,9 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
         </p>
       </div>
 
+      {p.deletedMember && <p class="panel panel--pad small">This member was deleted. The payment is kept for the accounts, without their name or number.</p>}
       <div class="row">
-        {link === 'making' ? (
+        {p.deletedMember ? null : link === 'making' ? (
           <button class="btn btn--wa" type="button" disabled>
             <Icon name="chat" size={18} /> Getting the PDF ready…
           </button>

@@ -9,12 +9,14 @@
  *   POST /staff/password  set a temporary password for a staff member (owner only)
  *   GET  /audit           recent changes: who did what (owner only)
  *   POST /receipt-link    save a receipt PDF on the website under an unguessable link, for WhatsApp
+ *   POST /member/delete   delete a member for good, with their photo and receipt PDFs (owner only)
+ *   POST /festival-calendar  look up festival dates in the online calendar now (owner only)
  *
  * Data lives in one DynamoDB table (keys pk + sk). Each record is { pk: collection, sk: key, data }.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { randomBytes } from 'node:crypto';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
@@ -29,7 +31,8 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { COLLECTIONS, COLLECTION_NAMES, keyOf, checkinMonth, type CollectionName } from '../../app/src/data/collections';
 import { defaultSettings, DEFAULT_PLANS, DEFAULT_DISCOUNTS } from '../../app/src/data/defaults';
-import type { Role, Settings, Staff } from '../../app/src/data/types';
+import type { OnlineCalendar, Role, Settings, Staff } from '../../app/src/data/types';
+import { onlineCalendar, type CalendarStore } from './festcal';
 
 const TABLE = process.env.TABLE ?? 'pumping-iron-desk';
 const BUCKET = process.env.PHOTOS_BUCKET ?? '';
@@ -38,6 +41,8 @@ const CHECKIN_MONTHS = Number(process.env.CHECKIN_MONTHS ?? 5);
 /** Receipt PDFs go in the website's bucket under r/, so they open at SITE_URL/r/<random>.pdf. */
 const RECEIPTS_BUCKET = process.env.RECEIPTS_BUCKET ?? '';
 const SITE_URL = (process.env.SITE_URL ?? '').replace(/\/$/, '');
+/** Key for the online festival calendar (Calendarific). Without it, phones use the built-in dates. */
+const CALENDARIFIC_KEY = (process.env.CALENDARIFIC_KEY ?? '').trim();
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 // Without WHEN_REQUIRED, upload links carry the checksum of an empty file and S3 refuses the real photo;
@@ -98,6 +103,10 @@ export async function handler(event: Event) {
         return reply(200, await audit(who));
       case 'POST /receipt-link':
         return reply(200, await receiptLink(who, body));
+      case 'POST /member/delete':
+        return reply(200, await deleteMember(who, body));
+      case 'POST /festival-calendar':
+        return reply(200, await checkCalendar(who));
     }
     return reply(404, { error: `No such address: ${method} ${path}` });
   } catch (e) {
@@ -288,8 +297,26 @@ async function bootstrap(who: Caller) {
       }),
     );
   }
+  // Festival dates from the online calendar, for the people who send greetings.
+  if (role !== 'trainer') out.festcal = await onlineCalendar(calendarStore, CALENDARIFIC_KEY);
   const { cognitoUsername: _c, ...meOut } = me;
   return { me: meOut, db: out, serverTime: new Date().toISOString() };
+}
+
+/* ---------- Online festival calendar ---------- */
+
+const calendarStore: CalendarStore = {
+  get: async () => (await getItem('festcal', 'india')) as OnlineCalendar | undefined,
+  put: (c) => putItem('festcal', 'india', c, 'online calendar'),
+};
+
+async function checkCalendar(who: Caller) {
+  const me = await loadMe(who);
+  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can check the online calendar.');
+  if (!CALENDARIFIC_KEY) return { festcal: { status: 'off', dates: [] } satisfies OnlineCalendar };
+  const festcal = await onlineCalendar(calendarStore, CALENDARIFIC_KEY, new Date(), true);
+  await writeAudit(who, me.name, 'check', 'festcal', 'india');
+  return { festcal };
 }
 
 /* ---------- Sync: save changes ---------- */
@@ -545,6 +572,102 @@ async function receiptLink(who: Caller, body: Rec) {
   await putItem('payment', id, saved, me.name);
   await writeAudit(who, me.name, 'receipt link', 'payment', id);
   return { url, payment: saved };
+}
+
+/* ---------- Deleting a member ---------- */
+
+/** What a deleted member's kept payments show instead of their name. */
+export const DELETED_NAME = 'Deleted member';
+
+/** Months from a date (YYYY-MM-DD) to this month, as YYYY-MM, at most ten years back. */
+function monthsSince(from: string): string[] {
+  const out: string[] = [];
+  const now = new Date();
+  const start = /^\d{4}-\d{2}/.test(from) ? new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, 1)) : new Date(Date.UTC(now.getUTCFullYear() - 2, 0, 1));
+  for (let m = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)); m >= start && out.length < 120; m.setUTCMonth(m.getUTCMonth() - 1)) out.push(m.toISOString().slice(0, 7));
+  return out;
+}
+
+/** "https://…/r/abc.pdf" → "r/abc.pdf" (only links this server made). */
+const receiptKey = (url: unknown) => /\/(r\/[\w-]+\.pdf)$/.exec(String(url ?? ''))?.[1];
+
+/**
+ * Deletes a member for good: details, photo, health answers, notes, plans, training packages, check-ins,
+ * greeting ticks and enquiries linked to them, and their receipt PDFs on the website.
+ * Their payments stay for the accounts as "Deleted member" (no name, number or note), unless the owner
+ * chose to remove them too.
+ */
+async function deleteMember(who: Caller, body: Rec) {
+  const me = await loadMe(who);
+  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can delete a member.');
+  const id = String(body.id ?? '').trim();
+  const member = id ? await getItem('member', id) : undefined;
+  if (!member) throw new HttpError(404, "This member isn't saved on the server yet. Try again in a minute.");
+  const removePayments = body.payments === 'remove';
+  const removed: { c: CollectionName; key: string }[] = [];
+  const saved: { c: CollectionName; rec: Rec }[] = [];
+  const warnings: string[] = [];
+
+  const del = async (c: CollectionName, rec: Rec) => {
+    const key = keyOf(c, rec as never);
+    await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: pkFor(c, rec), sk: key } }));
+    removed.push({ c, key });
+  };
+
+  const [memberships, pt, payments, reminders, enquiries] = await Promise.all((['membership', 'pt', 'payment', 'reminder', 'enquiry'] as const).map((c) => queryAll(c)));
+  for (const r of memberships.filter((x) => x.memberId === id)) await del('membership', r);
+  for (const r of pt.filter((x) => x.memberId === id)) await del('pt', r);
+  for (const r of reminders.filter((x) => x.memberId === id)) await del('reminder', r);
+  for (const r of enquiries.filter((x) => x.memberId === id)) await del('enquiry', r);
+  for (const month of monthsSince(String(member.joinedOn ?? ''))) {
+    for (const r of (await queryAll(`checkin#${month}`)).filter((x) => x.personId === id && x.kind !== 'staff')) await del('checkin', r);
+  }
+
+  const theirs = payments.filter((p) => p.memberId === id);
+  const pdfs = theirs.map((p) => receiptKey(p.receiptUrl)).filter((k): k is string => !!k);
+  for (const p of theirs) {
+    if (removePayments) await del('payment', p);
+    else {
+      const { payerPhone: _ph, note: _n, receiptUrl: _u, ...rest } = p;
+      const kept = { ...rest, payerName: DELETED_NAME, deletedMember: true };
+      await putItem('payment', String(p.id), kept, me.name);
+      saved.push({ c: 'payment', rec: kept });
+    }
+  }
+
+  // Files: receipt PDFs on the website, and every photo ever uploaded for them.
+  const denied = (e: unknown) => ['AccessDenied', 'AccessDeniedException', 'Forbidden'].includes((e as { name?: string }).name ?? '');
+  if (RECEIPTS_BUCKET) {
+    for (const Key of pdfs) {
+      try {
+        await s3.send(new DeleteObjectCommand({ Bucket: RECEIPTS_BUCKET, Key }));
+      } catch (e) {
+        warnings.push(denied(e) ? "Their receipt PDFs are still on the website: the server isn't allowed to delete them yet (see the setup notes)." : 'One of their receipt PDFs could not be deleted.');
+        break;
+      }
+    }
+  }
+  if (BUCKET) {
+    let keys: string[] = member.photoKey ? [String(member.photoKey)] : [];
+    try {
+      const list = await s3.send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: `members/${String(id).replace(/[^\w-]/g, '')}/` }));
+      keys = [...new Set([...keys, ...(list.Contents ?? []).map((o) => o.Key!).filter(Boolean)])];
+    } catch {
+      /* without the list permission, the current photo is still deleted */
+    }
+    for (const Key of keys) {
+      try {
+        await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key }));
+      } catch (e) {
+        warnings.push(denied(e) ? "Their photo is still in storage: the server isn't allowed to delete photos yet (see the setup notes)." : 'Their photo could not be deleted.');
+        break;
+      }
+    }
+  }
+
+  await del('member', member);
+  await writeAudit(who, me.name, removePayments ? 'delete member and payments' : 'delete member', 'member', id);
+  return { removed, saved, warnings };
 }
 
 /* ---------- Audit ---------- */

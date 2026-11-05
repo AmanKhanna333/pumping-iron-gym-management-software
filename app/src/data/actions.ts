@@ -96,6 +96,49 @@ export function deleteNote(memberId: string, noteId: string) {
   });
 }
 
+/* ---------- Deleting a member ---------- */
+
+/** What a deleted member's kept payments show instead of their name (the server uses the same words). */
+export const DELETED_NAME = 'Deleted member';
+
+/**
+ * Takes a member and everything about them out of the data: details, plans, training packages, check-ins,
+ * greeting ticks and enquiries linked to them. Payments stay as "Deleted member" (no name, number or note)
+ * unless `removePayments`.
+ */
+export function withoutMember(d: DB, memberId: string, removePayments: boolean): DB {
+  d.members = d.members.filter((m) => m.id !== memberId);
+  d.memberships = d.memberships.filter((x) => x.memberId !== memberId);
+  d.pt = d.pt.filter((x) => x.memberId !== memberId);
+  d.checkins = d.checkins.filter((x) => !(x.personId === memberId && x.kind === 'member'));
+  d.reminders = d.reminders.filter((x) => x.memberId !== memberId);
+  d.enquiries = d.enquiries.filter((x) => x.memberId !== memberId);
+  d.payments = removePayments
+    ? d.payments.filter((p) => p.memberId !== memberId)
+    : d.payments.map((p) => {
+        if (p.memberId !== memberId) return p;
+        const { payerPhone: _ph, note: _n, receiptUrl: _u, ...rest } = p;
+        return { ...rest, payerName: DELETED_NAME, deletedMember: true };
+      });
+  return d;
+}
+
+/** Demo (and tests): delete on this device. On AWS, `deleteMemberCloud` asks the server, which also removes the files. */
+export function deleteMemberHere(memberId: string, removePayments: boolean) {
+  commit((d) => {
+    withoutMember(d, memberId, removePayments);
+  });
+}
+
+/** Remove the payments kept from deleted members: one member's, or all of them. */
+export function removeDeletedPayments(memberId?: string): number {
+  return commit((d) => {
+    const before = d.payments.length;
+    d.payments = d.payments.filter((p) => !(p.deletedMember && (!memberId || p.memberId === memberId)));
+    return before - d.payments.length;
+  });
+}
+
 export type DiscountChoice =
   | { kind: 'none' }
   | { kind: 'preset'; discountId: string }
@@ -292,9 +335,27 @@ export function deleteExpense(id: string) {
 
 /* ---------- Reminders ---------- */
 
-export function markReminder(memberId: string, end: ISODate, stage: ReminderSent['stage']) {
+export function markReminder(memberId: string, end: ISODate, stage: ReminderSent['stage']): ReminderSent {
+  return commit((d) => {
+    const r: ReminderSent = { memberId, end, stage, at: nowISO(), by: byName() };
+    d.reminders.push(r);
+    return r;
+  });
+}
+
+/** Take back one "sent" tick (when WhatsApp was opened but the message wasn't sent). */
+export function unmarkReminder(r: Pick<ReminderSent, 'memberId' | 'stage' | 'at'>) {
   commit((d) => {
-    d.reminders.push({ memberId, end, stage, at: nowISO(), by: byName() });
+    d.reminders = d.reminders.filter((x) => !(x.memberId === r.memberId && x.stage === r.stage && x.at === r.at));
+  });
+}
+
+/** Clear every "sent" tick of one festival greeting, to go through everyone again. */
+export function clearReminders(stage: ReminderSent['stage']): number {
+  return commit((d) => {
+    const before = d.reminders.length;
+    d.reminders = d.reminders.filter((x) => x.stage !== stage);
+    return before - d.reminders.length;
   });
 }
 

@@ -1,10 +1,11 @@
 /**
  * Festival greetings: the calendar, and ready messages for each kind of person.
  *
- * Dates for 2027 are from the Government of India's 2027 holiday lists (DoPT, gazetted and restricted),
- * and for the rest of 2026 from the 2026 list and Diwali calendars. Gangaur and Hariyali Teej follow
- * the panchang. A date can differ by a day by region: the owner can correct any date in the app.
+ * Dates come from four places, best first: the owner's own change, the online calendar (when it is set up on
+ * the server), the built-in list below (to 2030), and festivals that fall on the same day every year.
+ * A date can differ by a day by region: the owner can correct any date in the app.
  *
+ * Messages carry no emoji: WhatsApp links turn some of them into "?" boxes on many phones.
  * Nothing is sent by itself: staff open WhatsApp from the app and press Send.
  */
 import type { DB } from './types';
@@ -321,37 +322,55 @@ const F: Record<string, Family> = {
   },
 };
 
-/** [family, date] pairs. Ids are family-year so each year's greetings are tracked on their own. */
-const CALENDAR: [keyof typeof F, ISODate][] = [
+export type FamilyId = keyof typeof F;
+
+/**
+ * Festivals on the same day every year. Lohri, Makar Sankranti and Baisakhi follow the sun and now and then
+ * move by a day: the yearly lists below and the online calendar correct them.
+ */
+const EVERY_YEAR: Partial<Record<FamilyId, string>> = {
+  newyear: '01-01',
+  lohri: '01-13',
+  sankranti: '01-14',
+  republic: '01-26',
+  womensday: '03-08',
+  baisakhi: '04-14',
+  yoga: '06-21',
+  independence: '08-15',
+  sportsday: '08-29',
+  christmas: '12-25',
+};
+
+/**
+ * Festivals that move with the moon, year by year: [family, date, slot].
+ * Slot 2 is the second time a festival comes in a year (Sharad Navratri, Eid al-Adha).
+ *
+ * 2026 and 2027: Government of India holiday lists (DoPT 2026 and 2027, gazetted and restricted) and Diwali
+ * calendars. 2028 to 2030: published Indian holiday and panchang calendars (Delhi); these can be a day off by
+ * region. The online calendar and the owner's own changes come first.
+ */
+const KNOWN: [FamilyId, ISODate, number?][] = [
+  // 2026 (from November)
   ['dhanteras', '2026-11-06'],
   ['diwali', '2026-11-08'],
   ['bhaidooj', '2026-11-10'],
   ['chhath', '2026-11-15'],
   ['gurpurab', '2026-11-24'],
-  ['christmas', '2026-12-25'],
-  ['newyear', '2027-01-01'],
-  ['lohri', '2027-01-13'],
-  ['sankranti', '2027-01-14'],
-  ['republic', '2027-01-26'],
+  // 2027
   ['basant', '2027-02-11'],
   ['shivratri', '2027-03-06'],
-  ['womensday', '2027-03-08'],
   ['eid', '2027-03-10'],
   ['holi', '2027-03-23'],
   ['navratri', '2027-04-07'],
   ['gangaur', '2027-04-09'],
-  ['baisakhi', '2027-04-14'],
   ['ramnavami', '2027-04-15'],
   ['mahavir', '2027-04-19'],
-  ['eid', '2027-05-17'],
-  ['yoga', '2027-06-21'],
+  ['eid', '2027-05-17', 2],
   ['teej', '2027-08-04'],
-  ['independence', '2027-08-15'],
   ['rakhi', '2027-08-17'],
   ['janmashtami', '2027-08-25'],
-  ['sportsday', '2027-08-29'],
   ['ganesh', '2027-09-04'],
-  ['navratri', '2027-09-30'],
+  ['navratri', '2027-09-30', 2],
   ['dussehra', '2027-10-09'],
   ['karvachauth', '2027-10-18'],
   ['dhanteras', '2027-10-27'],
@@ -359,34 +378,178 @@ const CALENDAR: [keyof typeof F, ISODate][] = [
   ['bhaidooj', '2027-10-31'],
   ['chhath', '2027-11-04'],
   ['gurpurab', '2027-11-14'],
-  ['christmas', '2027-12-25'],
-  ['newyear', '2028-01-01'],
+  // 2028
+  ['basant', '2028-01-31'],
+  ['shivratri', '2028-02-23'],
+  ['eid', '2028-02-27'],
+  ['holi', '2028-03-11'],
+  ['navratri', '2028-03-26'],
+  ['gangaur', '2028-03-28'],
+  ['ramnavami', '2028-04-03'],
+  ['mahavir', '2028-04-07'],
+  ['baisakhi', '2028-04-13'],
+  ['eid', '2028-05-06', 2],
+  ['teej', '2028-07-24'],
+  ['rakhi', '2028-08-04'],
+  ['janmashtami', '2028-08-12'],
+  ['ganesh', '2028-08-23'],
+  ['navratri', '2028-09-19', 2],
+  ['dussehra', '2028-09-27'],
+  ['karvachauth', '2028-10-06'],
+  ['dhanteras', '2028-10-15'],
+  ['diwali', '2028-10-17'],
+  ['bhaidooj', '2028-10-19'],
+  ['chhath', '2028-10-23'],
+  ['gurpurab', '2028-11-01'],
+  // 2029 (an extra Chaitra month this year, so Chaitra Navratri comes in April)
+  ['basant', '2029-01-19'],
+  ['shivratri', '2029-02-11'],
+  ['eid', '2029-02-15'],
+  ['holi', '2029-03-01'],
+  ['baisakhi', '2029-04-13'],
+  ['navratri', '2029-04-14'],
+  ['gangaur', '2029-04-17'],
+  ['ramnavami', '2029-04-22'],
+  ['eid', '2029-04-25', 2],
+  ['mahavir', '2029-04-26'],
+  ['teej', '2029-08-12'],
+  ['rakhi', '2029-08-23'],
+  ['janmashtami', '2029-08-31'],
+  ['ganesh', '2029-09-11'],
+  ['navratri', '2029-10-08', 2],
+  ['dussehra', '2029-10-16'],
+  ['karvachauth', '2029-10-25'],
+  ['dhanteras', '2029-11-04'],
+  ['diwali', '2029-11-05'],
+  ['bhaidooj', '2029-11-07'],
+  ['chhath', '2029-11-10'],
+  ['gurpurab', '2029-11-21'],
+  // 2030
+  ['eid', '2030-02-05'],
+  ['basant', '2030-02-06'],
+  ['shivratri', '2030-03-01'],
+  ['holi', '2030-03-20'],
+  ['navratri', '2030-04-03'],
+  ['gangaur', '2030-04-05'],
+  ['ramnavami', '2030-04-12'],
+  ['baisakhi', '2030-04-13'],
+  ['eid', '2030-04-14', 2],
+  ['mahavir', '2030-04-15'],
+  ['teej', '2030-08-02'],
+  ['rakhi', '2030-08-12'],
+  ['janmashtami', '2030-08-21'],
+  ['ganesh', '2030-08-31'],
+  ['navratri', '2030-09-28', 2],
+  ['dussehra', '2030-10-06'],
+  ['karvachauth', '2030-10-14'],
+  ['dhanteras', '2030-10-24'],
+  ['diwali', '2030-10-26'],
+  ['bhaidooj', '2030-10-27'],
+  ['chhath', '2030-10-31'],
+  ['gurpurab', '2030-11-10'],
 ];
+
+/** The last year the built-in list covers. After it, the online calendar or the owner fills the dates. */
+export const BUILT_IN_UNTIL = 2030;
+
+/** Where a festival's date came from. */
+export type DateSource = 'repeat' | 'builtin' | 'online' | 'owner';
+export const SOURCE_LABEL: Record<DateSource, string> = {
+  repeat: 'Same day every year',
+  builtin: 'Built-in list',
+  online: 'Online calendar',
+  owner: 'Changed by you',
+};
+
+/** The festivals that come twice a year, and what each time is called. */
+const SLOTS: Partial<Record<FamilyId, Record<number, Partial<Family> & { label: string }>>> = {
+  navratri: { 1: { label: 'Navratri (Chaitra)' }, 2: { label: 'Navratri (Sharad)' } },
+  eid: {
+    1: { label: 'Eid al-Fitr' },
+    2: { label: 'Eid al-Adha (Bakrid)', name: 'Eid al-Adha', nameHi: 'ईद-उल-अज़हा' },
+    3: { label: 'Eid al-Fitr' },
+  },
+};
 
 export interface Festival extends Family {
   id: string;
-  family: string;
+  family: FamilyId;
+  /** 1, or 2 for the second time in a year (Sharad Navratri, Eid al-Adha). */
+  slot: number;
+  /** "Navratri (Sharad)": the name with which time of year it is, for the dates list. */
+  label: string;
   date: ISODate;
   /** Days from today (0 = today). */
   inDays: number;
-  /** The date in the calendar before the owner changed it, if they did. */
+  source: DateSource;
+  /** The date the app would use without the owner's change, when the owner changed it. */
   originalDate?: ISODate;
+  /** The built-in list's date, when the online calendar or the owner gives a different one. */
+  builtinDate?: ISODate;
+}
+
+export const festivalId = (family: string, year: number | string, slot = 1) => `${family}-${year}${slot > 1 ? `-${slot}` : ''}`;
+const parseId = (id: string): { family: FamilyId; year: number; slot: number } | null => {
+  const m = /^([a-z]+)-(\d{4})(?:-(\d))?$/.exec(id);
+  if (!m || !(m[1]! in F)) return null;
+  return { family: m[1] as FamilyId, year: Number(m[2]), slot: Number(m[3] ?? 1) };
+};
+
+/** Every festival and slot the app knows, in calendar order, for the dates list. */
+export const ALL_FESTIVALS: { family: FamilyId; slot: number; label: string }[] = (() => {
+  const order: FamilyId[] = ['newyear', 'lohri', 'sankranti', 'republic', 'basant', 'shivratri', 'womensday', 'eid', 'holi', 'navratri', 'gangaur', 'baisakhi', 'ramnavami', 'mahavir', 'yoga', 'teej', 'independence', 'rakhi', 'janmashtami', 'sportsday', 'ganesh', 'dussehra', 'karvachauth', 'dhanteras', 'diwali', 'bhaidooj', 'chhath', 'gurpurab', 'christmas'];
+  const out: { family: FamilyId; slot: number; label: string }[] = [];
+  for (const family of order) {
+    const slots = SLOTS[family];
+    if (!slots) out.push({ family, slot: 1, label: F[family]!.name });
+    else for (const n of [1, 2]) out.push({ family, slot: n, label: slots[n]!.label });
+  }
+  return out;
+})();
+
+function make(family: FamilyId, slot: number, date: ISODate, source: DateSource, day: ISODate): Festival {
+  const f = F[family]!;
+  const extra = SLOTS[family]?.[slot];
+  const { label, ...named } = extra ?? { label: f.name };
+  return { ...f, ...named, id: festivalId(family, date.slice(0, 4), slot), family, slot, label, date, source, inDays: daysBetween(day, date) };
+}
+
+/** All festivals of one year, with each date taken from the best place: the owner, the online calendar, the built-in list, or the fixed day. */
+export function festivalsOfYear(d: DB, year: number, day = today()): Festival[] {
+  const out = new Map<string, Festival>();
+  const put = (family: FamilyId, slot: number, date: ISODate, source: DateSource) => {
+    const id = festivalId(family, year, slot);
+    const was = out.get(id);
+    const next = make(family, slot, date, source, day);
+    if (was?.source === 'builtin' && was.date !== date) next.builtinDate = was.date;
+    else if (was?.builtinDate) next.builtinDate = was.builtinDate;
+    if (source === 'owner' && was) next.originalDate = was.date;
+    if (next.builtinDate === date) delete next.builtinDate;
+    out.set(id, next);
+  };
+  for (const [family, mmdd] of Object.entries(EVERY_YEAR)) put(family as FamilyId, 1, `${year}-${mmdd}`, 'repeat');
+  for (const [family, date, slot] of KNOWN) if (date.startsWith(`${year}-`)) put(family, slot ?? 1, date, 'builtin');
+  for (const o of d.festcal?.dates ?? []) if (o.date.startsWith(`${year}-`) && o.family in F) put(o.family as FamilyId, o.slot || 1, o.date, 'online');
+  for (const [id, date] of Object.entries(d.settings.festivalDates ?? {})) {
+    const p = parseId(id);
+    if (p && p.year === year && /^\d{4}-\d{2}-\d{2}$/.test(date) && date.startsWith(`${year}-`)) put(p.family, p.slot, date, 'owner');
+  }
+  return [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
+}
+
+/** The first full year in the built-in list (2026 only has its last festivals). */
+const FIRST_FULL_YEAR = 2027;
+
+/** Festivals and slots with no date in a year (only possible after the built-in list ends, without the online calendar). */
+export function missingDates(d: DB, year: number): { family: FamilyId; slot: number; label: string; id: string }[] {
+  if (year < FIRST_FULL_YEAR) return [];
+  const have = new Set(festivalsOfYear(d, year).map((f) => f.id));
+  return ALL_FESTIVALS.map((x) => ({ ...x, id: festivalId(x.family, year, x.slot) })).filter((x) => !have.has(x.id));
 }
 
 function festivalList(d: DB, day: ISODate): Festival[] {
-  const fixes = d.settings.festivalDates ?? {};
-  const seen = new Map<string, number>();
-  return CALENDAR.map(([family, date]) => {
-    const year = date.slice(0, 4);
-    const n = (seen.get(`${family}${year}`) ?? 0) + 1;
-    seen.set(`${family}${year}`, n);
-    const id = `${family}-${year}${n > 1 ? `-${n}` : ''}`;
-    const fixed = fixes[id];
-    const f = F[family]!;
-    const when = fixed ?? date;
-    const named = family === 'eid' && date.slice(5, 7) === '05' ? { greeting: 'Eid Mubarak', name: 'Eid al-Adha', nameHi: 'ईद-उल-अज़हा' } : {};
-    return { ...f, ...named, id, family, date: when, inDays: daysBetween(day, when), originalDate: fixed ? date : undefined };
-  }).sort((a, b) => a.date.localeCompare(b.date));
+  const y = Number(day.slice(0, 4));
+  return [y - 1, y, y + 1].flatMap((year) => festivalsOfYear(d, year, day));
 }
 
 /** Festivals from `back` days ago to `ahead` days ahead (default: the next two months). */
@@ -418,20 +581,20 @@ export const AUDIENCE_HINT: Record<Audience, string> = {
 
 const T: Record<Audience, Record<Lang, string>> = {
   members: {
-    en: '{emoji} {greeting}, {name}!\n\n{wish}\n\nThank you for being part of the {gym} family. Your hard work inspires us every day. Wishing you and your family a wonderful {festival}.{offer}\n\nWith warm wishes,\nTeam {gym}',
-    hi: '{emoji} {greeting}, {name} जी!\n\n{wish}\n\n{gym} परिवार का हिस्सा बनने के लिए दिल से धन्यवाद। आपकी मेहनत हमें हर दिन प्रेरित करती है। आपको और आपके परिवार को {festival} की ढेरों शुभकामनाएँ।{offer}\n\nसादर,\nटीम {gym}',
+    en: '{greeting}, {name}!\n\n{wish}\n\nThank you for being part of the {gym} family. Your hard work inspires us every day. Wishing you and your family a wonderful {festival}.{offer}\n\nWith warm wishes,\nTeam {gym}',
+    hi: '{greeting}, {name} जी!\n\n{wish}\n\n{gym} परिवार का हिस्सा बनने के लिए दिल से धन्यवाद। आपकी मेहनत हमें हर दिन प्रेरित करती है। आपको और आपके परिवार को {festival} की ढेरों शुभकामनाएँ।{offer}\n\nसादर,\nटीम {gym}',
   },
   past: {
-    en: "{emoji} {greeting}, {name}!\n\n{wish}\n\nWe miss seeing you at {gym}. Whenever you're ready to start again, we'd love to welcome you back. Your spot is always here.{offer}\n\nWith warm wishes,\nTeam {gym}",
-    hi: '{emoji} {greeting}, {name} जी!\n\n{wish}\n\n{gym} में हमें आपकी कमी महसूस होती है। जब भी आप दोबारा शुरुआत करना चाहें, हम आपका स्वागत करने के लिए तैयार हैं। आपकी जगह हमेशा यहाँ है।{offer}\n\nशुभकामनाओं सहित,\nटीम {gym}',
+    en: "{greeting}, {name}!\n\n{wish}\n\nWe miss seeing you at {gym}. Whenever you're ready to start again, we'd love to welcome you back. Your spot is always here.{offer}\n\nWith warm wishes,\nTeam {gym}",
+    hi: '{greeting}, {name} जी!\n\n{wish}\n\n{gym} में हमें आपकी कमी महसूस होती है। जब भी आप दोबारा शुरुआत करना चाहें, हम आपका स्वागत करने के लिए तैयार हैं। आपकी जगह हमेशा यहाँ है।{offer}\n\nशुभकामनाओं सहित,\nटीम {gym}',
   },
   leads: {
-    en: '{emoji} {greeting}, {name}!\n\n{wish}\n\nThis {festival}, start a new habit for a healthier you. Come and try {gym} with a ₹{fee} trial day. Just reply with a day that suits you.{offer}\n\nWith warm wishes,\nTeam {gym}\n📞 {phone}',
-    hi: '{emoji} {greeting}, {name} जी!\n\n{wish}\n\nइस {festival} पर सेहत की एक नई आदत शुरू कीजिए। सिर्फ़ ₹{fee} में {gym} में एक दिन का ट्रायल लीजिए। बस कोई भी दिन बताकर जवाब दीजिए।{offer}\n\nशुभकामनाओं सहित,\nटीम {gym}\n📞 {phone}',
+    en: '{greeting}, {name}!\n\n{wish}\n\nThis {festival}, start a new habit for a healthier you. Come and try {gym} with a ₹{fee} trial day. Just reply with a day that suits you.{offer}\n\nWith warm wishes,\nTeam {gym}\nCall or WhatsApp: {phone}',
+    hi: '{greeting}, {name} जी!\n\n{wish}\n\nइस {festival} पर सेहत की एक नई आदत शुरू कीजिए। सिर्फ़ ₹{fee} में {gym} में एक दिन का ट्रायल लीजिए। बस कोई भी दिन बताकर जवाब दीजिए।{offer}\n\nशुभकामनाओं सहित,\nटीम {gym}\nकॉल या WhatsApp: {phone}',
   },
   everyone: {
-    en: '{emoji} {greeting}!\n\n{wish}\n\nFrom all of us at {gym}, near Bhagat Singh Circle, Pilani.{offer}\n\nTry a day with us for ₹{fee}: wa.me/91{phone}',
-    hi: '{emoji} {greeting}!\n\n{wish}\n\nभगत सिंह सर्किल, पिलानी के पास {gym} की पूरी टीम की ओर से।{offer}\n\n₹{fee} में एक दिन का ट्रायल: wa.me/91{phone}',
+    en: '{greeting}!\n\n{wish}\n\nFrom all of us at {gym}, near Bhagat Singh Circle, Pilani.{offer}\n\nTry a day with us for ₹{fee}: wa.me/91{phone}',
+    hi: '{greeting}!\n\n{wish}\n\nभगत सिंह सर्किल, पिलानी के पास {gym} की पूरी टीम की ओर से।{offer}\n\n₹{fee} में एक दिन का ट्रायल: wa.me/91{phone}',
   },
 };
 
@@ -451,14 +614,17 @@ export function festivalMessage(d: DB, f: Festival, audience: Audience, lang: La
   const fillYear = (s: string) => s.replace('{year}', year);
   const offer = (opts.offer ?? d.settings.festivalMessages?.[offerKey(f)] ?? '').trim();
   return fillTemplate(opts.template ?? templateFor(d, f, audience, lang), {
-    emoji: f.emoji,
+    // Older saved wordings may still have {emoji}: it now fills with nothing.
+    emoji: '\u0000',
     greeting: lang === 'hi' ? f.greetingHi : f.greeting,
     festival: lang === 'hi' ? f.nameHi : f.name,
     wish: fillYear(lang === 'hi' ? f.wishHi : f.wish),
     gym: d.settings.gymName,
     fee: d.settings.trialFee,
     phone: d.settings.phone,
-    offer: offer ? `\n\n🎁 ${offer}` : '\u0000',
+    offer: offer ? `\n\n${lang === 'hi' ? 'त्योहार का ऑफ़र' : 'Festive offer'}: ${offer}` : '\u0000',
     name: opts.name,
-  }).replace('\u0000', '');
+  })
+    .replace(/\u0000/g, '')
+    .replace(/^[ \t]+/gm, '');
 }

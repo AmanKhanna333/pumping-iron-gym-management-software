@@ -270,14 +270,19 @@ export function Toast() {
 }
 
 /** A link that opens WhatsApp in a new tab with the message ready. */
-export function WaButton(props: { href: string; label?: string; small?: boolean; onSent?: () => void; block?: boolean }) {
+export function WaButton(props: { href: string; label?: string; small?: boolean; onSent?: () => void; block?: boolean; ghost?: boolean; big?: boolean; busy?: boolean }) {
   return (
     <a
-      class={`btn btn--wa${props.small ? ' btn--sm' : ''}${props.block ? ' btn--block' : ''}`}
+      class={`btn ${props.ghost ? 'btn--ghost' : 'btn--wa'}${props.small ? ' btn--sm' : ''}${props.big ? ' btn--lg' : ''}${props.block ? ' btn--block' : ''}${props.busy ? ' is-busy' : ''}`}
+      aria-disabled={props.busy ? 'true' : undefined}
       href={props.href}
       target="_blank"
       rel="noopener"
-      onClick={() => props.onSent?.()}
+      onClick={(e) => {
+        // A second tap while WhatsApp is opening would send to the next person by mistake.
+        if (props.busy) return e.preventDefault();
+        props.onSent?.();
+      }}
     >
       <Icon name="chat" size={18} />
       <span>{props.label ?? 'WhatsApp'}</span>

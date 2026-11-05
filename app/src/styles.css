@@ -1631,3 +1631,100 @@ a.tile:hover {
     font-size: 0.875rem;
   }
 }
+
+/* Delete member: the choice about their payments */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  border-color: var(--yellow);
+}
+.choice input {
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: var(--yellow);
+  flex: none;
+}
+
+/* Festival greetings: send to all */
+.sendall-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.sendall-start .btn {
+  flex: none;
+}
+.sendall__name {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sendall__msg summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.sendall__msg .bubble {
+  margin-top: 8px;
+}
+.btn.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Festival dates */
+.festdate {
+  flex-direction: column;
+  align-items: stretch;
+}
+.festdate__when {
+  flex: none;
+  width: 7.5em;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+.festdate--gone .item__title,
+.festdate--gone .festdate__when {
+  color: var(--ink-3);
+}
+.festdate__mine {
+  color: var(--yellow);
+}
+.festdate__edit {
+  padding: 4px 0 4px calc(7.5em + 12px);
+}
+@media (max-width: 420px) {
+  .festdate__when {
+    width: 6.2em;
+    font-size: 0.875rem;
+  }
+  .festdate__edit {
+    padding-left: 0;
+  }
+}
+.festdate .item__title,
+.festdate .item__sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+/* Member page: on the narrowest phones the Edit button is just the pencil, so the name has room. */
+@media (max-width: 359px) {
+  .topbar__edit {
+    padding: 0 10px;
+  }
+  .topbar__edit-label {
+    display: none;
+  }
+}

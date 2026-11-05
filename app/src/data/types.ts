@@ -164,6 +164,8 @@ export interface Payment {
   note?: string;
   /** Link to this receipt's PDF on the website, made the first time it is sent on WhatsApp (AWS only). */
   receiptUrl?: string;
+  /** The member was deleted: the payment is kept for the accounts, without their name or number. */
+  deletedMember?: boolean;
 }
 
 export type EnquiryStatus = 'new' | 'called' | 'trial' | 'joined' | 'lost';
@@ -227,4 +229,18 @@ export interface DB {
   checkins: CheckIn[];
   expenses: Expense[];
   reminders: ReminderSent[];
+  /** Festival dates from the online calendar, looked up by the server (AWS only; read-only on phones). */
+  festcal?: OnlineCalendar;
+}
+
+export interface OnlineCalendar {
+  /** 'off': no key set up on the server yet. */
+  status: 'on' | 'off';
+  /** When the server last asked the calendar (ISO date-time). */
+  checkedAt?: string;
+  /** Years the calendar answered for. */
+  years?: number[];
+  dates: { family: string; slot: number; date: ISODate; name: string }[];
+  /** Why the last check failed, if it did (the dates from before are kept). */
+  error?: string;
 }

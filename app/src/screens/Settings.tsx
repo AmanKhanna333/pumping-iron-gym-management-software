@@ -3,7 +3,7 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, removeDeletedPayments, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
@@ -37,7 +37,12 @@ export function Settings() {
       {tab === 'plans' && <PlanSettings />}
       {tab === 'staff' && <StaffSettings />}
       {tab === 'messages' && <MessageSettings />}
-      {tab === 'data' && <DataSettings />}
+      {tab === 'data' && (
+        <>
+          <DataSettings />
+          <DeletedPayments />
+        </>
+      )}
     </Page>
   );
 }
@@ -701,6 +706,60 @@ function History() {
           </table>
         </div>
       )}
+    </Section>
+  );
+}
+
+/** Payments kept from members who were deleted, with the choice to remove them too. */
+function DeletedPayments() {
+  const d = db.value!;
+  const kept = d.payments.filter((p) => p.deletedMember);
+  const [sure, setSure] = useState<string | null>(null);
+  if (!kept.length) return null;
+  const groups = new Map<string, typeof kept>();
+  for (const p of kept) groups.set(p.memberId ?? p.id, [...(groups.get(p.memberId ?? p.id) ?? []), p]);
+  const total = kept.reduce((s, p) => s + p.amount, 0);
+  const remove = (memberId?: string) => {
+    const n = removeDeletedPayments(memberId);
+    setSure(null);
+    toast(`${plural(n, 'payment', 'payments')} removed`);
+  };
+  return (
+    <Section title="Payments from deleted members">
+      <p class="small muted">
+        Kept for the accounts as "Deleted member", without names or numbers: {plural(kept.length, 'payment', 'payments')}, {rupees(total)} in all. Removing them takes them out of your income reports too.
+      </p>
+      <div class="list">
+        {[...groups.entries()].map(([key, ps]) => {
+          const dates = ps.map((p) => p.date).sort();
+          return (
+            <div class="item">
+              <span class="item__main">
+                <span class="item__title" style={{ display: 'block' }}>
+                  {plural(ps.length, 'payment', 'payments')}, {rupees(ps.reduce((s, p) => s + p.amount, 0))}
+                </span>
+                <span class="item__sub" style={{ display: 'block' }}>
+                  Receipts {ps.map((p) => p.receiptNo).join(', ')} · {dates.length > 1 ? `${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}` : fmtDate(dates[0])}
+                </span>
+              </span>
+              {sure === key ? (
+                <span class="row" style={{ gap: '4px', flexWrap: 'nowrap' }}>
+                  <button class="btn btn--sm btn--danger" type="button" onClick={() => remove(key)}>
+                    Remove
+                  </button>
+                  <button class="btn btn--sm btn--ghost" type="button" onClick={() => setSure(null)}>
+                    Keep
+                  </button>
+                </span>
+              ) : (
+                <button class="btn btn--sm btn--ghost" type="button" onClick={() => setSure(key)}>
+                  <Icon name="trash" size={16} /> Remove
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </Section>
   );
 }

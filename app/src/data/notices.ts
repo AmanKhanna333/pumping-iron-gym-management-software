@@ -5,7 +5,7 @@
  */
 import type { DB, Membership, Role } from './types';
 import { index, balanceOf, can, DUE_SOON_DAYS, type MemberView } from './derive';
-import { upcomingFestivals } from './festivals';
+import { missingDates, upcomingFestivals } from './festivals';
 import { daysBetween, fmtDay, relDays, today } from '../lib/dates';
 import { rupees } from '../lib/format';
 
@@ -93,6 +93,21 @@ export function notices(d: DB, role: Role): Notice[] {
         text: fest.inDays === 0 ? 'Today. Send your greetings.' : `In ${fest.inDays === 1 ? '1 day' : `${fest.inDays} days`}, ${fmtDay(fest.date)}. Greetings are ready to send.`,
         to: `/festivals?id=${fest.id}`,
         rank: 40,
+      });
+    }
+  }
+  // After the built-in list ends (and without the online calendar), the owner is asked in the autumn for next year's dates.
+  if (can(role, 'owner') && Number(day.slice(5, 7)) >= 10) {
+    const next = Number(day.slice(0, 4)) + 1;
+    const n = missingDates(d, next).length;
+    if (n >= 5) {
+      out.push({
+        id: `fd-${next}`,
+        kind: 'festival',
+        title: 'Festival dates',
+        text: `${n} festivals have no date for ${next} yet. Add them, or connect the online calendar.`,
+        to: `/festivals/dates?year=${next}`,
+        rank: 45,
       });
     }
   }

@@ -15,6 +15,36 @@ const pool = await cog.send(new C.CreateUserPoolCommand({ PoolName: 'p', Usernam
 const POOL = pool.UserPool.Id;
 for (const g of ['owner', 'desk', 'trainer']) await cog.send(new C.CreateGroupCommand({ UserPoolId: POOL, GroupName: g }));
 process.env.TABLE = 'pumping-iron-desk'; process.env.PHOTOS_BUCKET = 'photos-test'; process.env.USER_POOL_ID = POOL;
+// A stand-in for the online festival calendar (Calendarific).
+import http from 'node:http';
+const calCalls = [];
+let calMode = 'ok';
+const cal = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const y = u.searchParams.get('year');
+  calCalls.push(y);
+  const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+  if (calMode === 'badkey') return send(401, { meta: { code: 401, error_type: 'auth failed' }, response: [] });
+  if (u.searchParams.get('api_key') !== 'test-key') return send(401, { meta: { code: 401 } });
+  send(200, { meta: { code: 200 }, response: { holidays: [
+    { name: 'Diwali/Deepavali', date: { iso: `${y}-10-20` } },
+    { name: 'Naraka Chaturdasi', date: { iso: `${y}-10-19` } },
+    { name: 'Holika Dahana', date: { iso: `${y}-03-10` } },
+    { name: 'Holi', date: { iso: `${y}-03-11` } },
+    { name: 'Ramzan Id/Eid-ul-Fitar', date: { iso: `${y}-02-27` } },
+    { name: 'Bakrid/Eid ul-Adha', date: { iso: `${y}-05-06` } },
+    { name: 'Chaitra Sukhladi', date: { iso: `${y}-03-26` } },
+    { name: 'First Day of Sharad Navratri', date: { iso: `${y}-09-19` } },
+    { name: 'Karaka Chaturthi (Karva Chauth)', date: { iso: `${y}-10-06` } },
+    { name: 'Raksha Bandhan (Rakhi)', date: { iso: `${y}-08-04T00:00:00+05:30` } },
+    { name: 'Christmas', date: { iso: `${y}-12-25` } },
+  ] } });
+});
+await new Promise((ok) => cal.listen(0, ok));
+process.env.CALENDARIFIC_URL = `http://localhost:${cal.address().port}/api/v2/holidays`;
+process.env.CALENDARIFIC_KEY = 'test-key';
+process.env.RECEIPTS_BUCKET = 'site-test'; process.env.SITE_URL = 'https://example.test';
+await new S3Client({ forcePathStyle: true }).send(new CreateBucketCommand({ Bucket: 'site-test', CreateBucketConfiguration: { LocationConstraint: 'ap-south-1' } }));
 const { handler } = require(API + '/dist/index.js');
 
 const R = {}; const fail = [];
@@ -110,6 +140,69 @@ r = await call('GET', '/nope', owner);
 check('unknown address -> 404', r.status === 404, r);
 r = await call('POST', '/sync', owner, { puts: Array.from({ length: 201 }, (_, i) => ({ c: 'checkin', rec: { id: 'z' + i, date: today } })) });
 check('too many changes at once refused', r.status === 400, r);
+
+// Online festival calendar
+r = await call('GET', '/bootstrap', owner);
+const fc = r.body.db.festcal;
+const y0 = Number(new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4));
+const has = (fam, slot, date) => fc?.dates?.some((x) => x.family === fam && x.slot === slot && x.date === date);
+check('online calendar: on, asked about this year and next', fc?.status === 'on' && calCalls.includes(String(y0)) && calCalls.includes(String(y0 + 1)) && fc.years.join() === `${y0},${y0 + 1}`, { fc, calCalls });
+check('online calendar: names become the right festivals', has('diwali', 1, `${y0}-10-20`) && has('holi', 1, `${y0}-03-11`) && !has('holi', 1, `${y0}-03-10`) && has('eid', 1, `${y0}-02-27`) && has('eid', 2, `${y0}-05-06`) && has('navratri', 1, `${y0}-03-26`) && has('navratri', 2, `${y0}-09-19`) && has('karvachauth', 1, `${y0}-10-06`) && has('rakhi', 1, `${y0}-08-04`), fc?.dates);
+check('online calendar: fixed-date ones and look-alikes are left out', !fc?.dates?.some((x) => x.family === 'christmas' || x.name === 'Naraka Chaturdasi'), fc?.dates);
+const before = calCalls.length;
+r = await call('GET', '/bootstrap', desk);
+check('online calendar: kept, not asked again on the next load; desk gets it', calCalls.length === before && r.body.db.festcal?.dates?.length === fc.dates.length, { before, now: calCalls.length });
+r = await call('GET', '/bootstrap', trainer);
+check('online calendar: trainers do not get it', r.body.db.festcal === undefined, r.body.db.festcal);
+r = await call('POST', '/festival-calendar', desk);
+check('online calendar: only the owner can check now', r.status === 403, r);
+calMode = 'badkey';
+r = await call('POST', '/festival-calendar', owner);
+check('online calendar: a wrong key is reported, the old dates kept', r.status === 200 && /key is not right/.test(r.body.festcal.error) && r.body.festcal.dates.length === fc.dates.length, r.body);
+calMode = 'ok';
+r = await call('POST', '/festival-calendar', owner);
+check('online calendar: check now works again', r.status === 200 && !r.body.festcal.error && calCalls.length === before + 4, { r: r.body, calls: calCalls.length });
+
+// Deleting a member
+const S3 = require(API + '/node_modules/@aws-sdk/client-s3');
+const s3 = new S3.S3Client({ forcePathStyle: true });
+await s3.send(new S3.PutObjectCommand({ Bucket: 'photos-test', Key: 'members/m5/1.jpg', Body: 'old' }));
+await s3.send(new S3.PutObjectCommand({ Bucket: 'photos-test', Key: 'members/m5/2.jpg', Body: 'new' }));
+const m5 = { ...m1, id: 'm5', name: 'Delete Me', phone: '9876500005', photoKey: 'members/m5/2.jpg', sample: undefined };
+const p5 = { ...p1, id: 'p5', memberId: 'm5', payerName: 'Delete Me', payerPhone: '9876500005', note: 'paid by his brother', for: { kind: 'plan', refId: 'ms5', label: 'Quarterly plan' } };
+await call('POST', '/sync', owner, { puts: [
+  { c: 'member', rec: m5 }, { c: 'membership', rec: { ...ms1, id: 'ms5', memberId: 'm5' } }, { c: 'payment', rec: p5 },
+  { c: 'pt', rec: { id: 'pt5', memberId: 'm5', sessions: 4, used: [], price: 1000, start: today, createdAt: 'x', createdBy: 'x' } },
+  { c: 'checkin', rec: { id: 'c5', personId: 'm5', kind: 'member', at: new Date().toISOString(), date: today } },
+  { c: 'reminder', rec: { memberId: 'm5', end: today, stage: 'fest:diwali-2026:members', at: new Date().toISOString(), by: 'x' } },
+  { c: 'enquiry', rec: { id: 'e5', name: 'Delete Me', phone: '9876500005', source: 'walk-in', status: 'joined', memberId: 'm5', createdAt: 'x', notes: [] } },
+  { c: 'member', rec: { ...m1, id: 'm6', name: 'Remove Pay', phone: '9876500006', sample: undefined } },
+  { c: 'payment', rec: { ...p1, id: 'p6', memberId: 'm6', payerName: 'Remove Pay' } },
+] });
+const pdf = Buffer.from('%PDF-1.4\n' + 'x'.repeat(400)).toString('base64');
+r = await call('POST', '/receipt-link', owner, { paymentId: 'p5', pdf });
+const pdfKey = r.body.url?.split('example.test/')[1];
+check('delete setup: receipt PDF saved', r.status === 200 && !!pdfKey, r);
+r = await call('POST', '/member/delete', desk, { id: 'm5' });
+check('delete: only the owner', r.status === 403, r);
+r = await call('POST', '/member/delete', owner, { id: 'm5', payments: 'keep' });
+const rm = new Set((r.body.removed ?? []).map((x) => x.c));
+const kept5 = r.body.saved?.[0]?.rec;
+check('delete: member and everything linked removed', r.status === 200 && ['member', 'membership', 'pt', 'checkin', 'reminder', 'enquiry'].every((c) => rm.has(c)) && !rm.has('payment') && !r.body.warnings.length, r.body);
+check('delete: payment kept as Deleted member, no name, number, note or link', kept5?.payerName === 'Deleted member' && kept5.deletedMember === true && !('payerPhone' in kept5) && !('note' in kept5) && !('receiptUrl' in kept5) && kept5.amount === p5.amount && kept5.receiptNo, kept5);
+const photosLeft = (await s3.send(new S3.ListObjectsV2Command({ Bucket: 'photos-test', Prefix: 'members/m5/' }))).Contents ?? [];
+const pdfLeft = (await s3.send(new S3.ListObjectsV2Command({ Bucket: 'site-test', Prefix: 'r/' }))).Contents ?? [];
+check('delete: every photo and the receipt PDF gone', photosLeft.length === 0 && pdfLeft.length === 0, { photosLeft, pdfLeft });
+r = await call('GET', '/bootstrap', owner);
+const db5 = r.body.db;
+check('delete: gone after a fresh load, payment still counted', !db5.members.some((m) => m.id === 'm5') && !db5.memberships.some((m) => m.memberId === 'm5') && !db5.checkins.some((c) => c.personId === 'm5') && !db5.enquiries.some((e) => e.memberId === 'm5') && db5.payments.some((p) => p.id === 'p5' && p.payerName === 'Deleted member'), db5.payments.find((p) => p.id === 'p5'));
+r = await call('POST', '/member/delete', owner, { id: 'm5' });
+check('delete: twice -> 404', r.status === 404, r);
+r = await call('POST', '/member/delete', owner, { id: 'm6', payments: 'remove' });
+check('delete: payments removed too when asked', r.status === 200 && r.body.removed.some((x) => x.c === 'payment' && x.key === 'p6') && !r.body.saved.length, r.body);
+r = await call('POST', '/sync', owner, { deletes: [{ c: 'payment', rec: { id: 'p5' } }] });
+check('later: owner removes the kept payment', r.body.removed?.length === 1, r.body);
+cal.close();
 
 console.log(JSON.stringify(R, null, 1));
 console.log('\nFAILED:', fail.length ? fail : 'none');

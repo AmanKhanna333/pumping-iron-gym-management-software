@@ -17,6 +17,7 @@ import { CheckIn, Attendance } from './screens/CheckIn';
 import { Money } from './screens/Money';
 import { Settings } from './screens/Settings';
 import { Festivals } from './screens/Festivals';
+import { FestivalDates } from './screens/FestivalDates';
 
 type Need = 'money' | 'owner' | undefined;
 const routes: [string, (p: Record<string, string>) => JSX.Element, Need?][] = [
@@ -39,6 +40,7 @@ const routes: [string, (p: Record<string, string>) => JSX.Element, Need?][] = [
   ['/attendance', () => <Attendance />],
   ['/money', () => <Money />, 'money'],
   ['/festivals', () => <Festivals />, 'money'],
+  ['/festivals/dates', () => <FestivalDates />, 'money'],
   ['/settings', () => <Settings />, 'owner'],
 ];
 

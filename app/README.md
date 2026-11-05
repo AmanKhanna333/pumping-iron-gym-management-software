@@ -19,13 +19,17 @@ The web app for the owner and staff of Pumping Iron Gym. It works on a phone, a 
 - **Members:** search by name, phone or member number. Filters: active, ends soon, expired, paused, owes money, and morning or evening batch.
 - **Member page:**
   - photo, days left and status, plus Check in, Call and WhatsApp;
+  - **Edit** (top right) to change their details; the owner also gets a bin to **delete** the member for good (see below);
   - Renew, Pause (moves the end date later) and personal training (mark each session);
   - plans and payments, visits, details and health, notes.
 - **Add member:** two steps. 1, details: photo, contact details, emergency contact, last 4 digits of the ID proof, health questions, and a consent tick box. 2, plan and payment: plans from monthly to yearly, discount, the amount paid now (Full, Half or Pay later), with Plan price, Paid now and Still due side by side, and an optional date to pay the rest by.
 - **Receipts:** numbered receipts. On AWS the WhatsApp button opens the member's chat with a link to the receipt PDF (saved on the website under a random name); Share as PDF sends the file itself.
 - **Renewals:** plans ending within 5 days, and plans that ended in the last 30 days. The WhatsApp reminder changes with the timing: 5 days before, 3 days before, the last day, or after it ends. It records who sent it.
 - **Dues:** everyone who owes money, late ones first with the promised date, with a reminder and a Take payment button.
-- **Festival greetings:** the festival calendar (2026–2027, dates from the Government of India holiday lists; the owner can correct a date), ready messages in English or Hindi for members (a thank-you), past members (a gentle invite back) and enquiries (a festive trial-day invite), an optional festive offer, a greeting card image for the WhatsApp status or groups, and a list to send one by one with a tick for each person sent.
+- **Festival greetings:** ready messages in English or Hindi for members (a thank-you), past members (a gentle invite back) and enquiries (a festive trial-day invite), an optional festive offer, and a greeting card image for the WhatsApp status or groups.
+  - **Send to all:** one person at a time, each with their own name; tap Send, press Send in WhatsApp, come back for the next. Skip, undo, carry on later, and a suggested break every 50 (WhatsApp can limit numbers that send very fast). **Again** sends to one person once more; **Start again** clears the ticks.
+  - Messages carry no emoji, and WhatsApp opens through its own send address (api.whatsapp.com/send): wa.me links turn emoji into "?" boxes on many phones.
+- **Festival dates:** fixed-date festivals repeat every year by themselves; moving ones are built in to 2030 (2026–27 from the Government of India lists, 2028–30 from published Indian calendars); the **online calendar** (Calendarific, looked up by the server) fills and corrects them every two weeks when its key is set; the owner can change any date or add a missing one. Best first: the owner's change, the online calendar, the built-in list, the fixed day. The bell asks the owner in October for next year's dates if many are missing.
 - **Enquiries:** website, walk-in and phone enquiries; call-back dates; the trial day with its ₹75 fee; and turning an enquiry into a member.
 - **Check-in:** a keypad for the last 4 digits of the member's phone, showing their photo and plan status. Staff mark themselves present here too.
 - **Attendance:** today's visitors, members who haven't come in for 10+ days, busy hours, and staff days present.
@@ -33,7 +37,8 @@ The web app for the owner and staff of Pumping Iron Gym. It works on a phone, a 
   - the day book: cash, UPI and card collected, and the cash that should be in the drawer;
   - expenses (owner only);
   - reports (owner only): Day, Week, Month, Year and All time, each with the total, the change against the same stretch of the period before, a chart, a monthly target with the pace needed, members on a plan over 12 months, and the month-by-month table.
-- **Settings (owner):** gym details, UPI ID, plans and prices, discounts, staff logins, the wording of every WhatsApp message, importing members from Excel, and resetting the demo.
+- **Settings (owner):** gym details, UPI ID, plans and prices, discounts, staff logins, the wording of every WhatsApp message, importing members from Excel, payments kept from deleted members (remove them if wanted), and resetting the demo.
+- **Deleting a member (owner):** removes their details, photo, health answers, notes, plans, training, visits, greeting ticks, linked enquiries and receipt PDFs, from every phone. Their payments stay for the accounts as "Deleted member" (no name, number or note) unless the owner chooses to remove them too, then or later. People who just left don't need deleting: they stay as past members.
 
 WhatsApp buttons open WhatsApp with the message typed in; staff press Send. Nothing is sent automatically. Sample members have no real number attached, so WhatsApp asks which chat to use.
 
@@ -67,8 +72,9 @@ Set up by hand in the AWS console (Mumbai region); every name and setting is in 
 
 1. **Cognito:** logins by phone number and password, in an owner, desk or trainer group.
 2. **DynamoDB:** the gym's data, one table.
-3. **S3:** member photos (private), and receipt PDFs under `r/` in the website bucket.
-4. **Lambda** (`api/`) behind **API Gateway** with a login check.
-5. **CloudFront:** serves the website and `/app/`; the security headers allow the API, Cognito and the photos bucket.
+3. **S3:** member photos (private), and receipt PDFs under `r/` in the website bucket. The server can delete both when a member is deleted.
+4. **Online festival calendar (optional):** a free Calendarific key in the Lambda setting `CALENDARIFIC_KEY`. The server asks about this year and next at most once every two weeks.
+5. **Lambda** (`api/`) behind **API Gateway** with a login check.
+6. **CloudFront:** serves the website and `/app/`; the security headers allow the API, Cognito and the photos bucket.
 
 Build with `npm run build` at the project root (website and app together into `dist/`).

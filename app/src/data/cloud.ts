@@ -11,7 +11,8 @@ import * as auth from '../lib/auth';
 import { idbDelete, idbGet, idbSet } from '../lib/idb';
 import { booted, db, me, onCommit, replaceDb, setCacheKey } from './store';
 import { COLLECTIONS, COLLECTION_NAMES, keyOf, type CollectionName } from './collections';
-import type { DB, Settings, Staff } from './types';
+import type { DB, OnlineCalendar, Settings, Staff } from './types';
+import { withoutMember } from './actions';
 import { toast } from '../ui/kit';
 import { go } from '../router';
 
@@ -417,6 +418,41 @@ export async function receiptLink(paymentId: string, pdf: Blob): Promise<string>
   const d = db.value;
   if (d) replaceDb({ ...d, payments: d.payments.map((p) => (p.id === paymentId ? { ...p, receiptUrl: r.url } : p)) });
   return r.url;
+}
+
+/**
+ * Delete a member for good (owner). The server removes their records, photo and receipt PDFs; this phone then
+ * drops them too, along with any of their changes still waiting to be sent.
+ */
+export async function deleteMemberCloud(memberId: string, removePayments: boolean): Promise<string[]> {
+  const r = await api<{ removed: { c: CollectionName; key: string }[]; saved: { c: CollectionName; rec: any }[]; warnings: string[] }>('POST', '/member/delete', {
+    id: memberId,
+    payments: removePayments ? 'remove' : 'keep',
+  });
+  // A refresh that started before this would bring the member back: make it load again.
+  saves++;
+  for (const [k, ch] of pending) {
+    const rec = ch.rec ?? {};
+    if ((ch.c === 'member' && ch.key === memberId) || rec.memberId === memberId || (ch.c === 'checkin' && rec.personId === memberId)) pending.delete(k);
+  }
+  for (const x of r.removed) pending.delete(id(x.c, x.key));
+  const d = db.value;
+  if (d) {
+    const next = withoutMember(structuredClone(d), memberId, removePayments);
+    const kept = new Map(r.saved.filter((x) => x.c === 'payment').map((x) => [x.rec.id, x.rec]));
+    next.payments = next.payments.map((p) => kept.get(p.id) ?? p);
+    replaceDb(next);
+  }
+  changed();
+  return r.warnings ?? [];
+}
+
+/** Ask the online festival calendar now (owner), instead of waiting for the next check. */
+export async function checkFestivalCalendar(): Promise<OnlineCalendar> {
+  const r = await api<{ festcal: OnlineCalendar }>('POST', '/festival-calendar');
+  const d = db.value;
+  if (d) replaceDb({ ...d, festcal: r.festcal });
+  return r.festcal;
 }
 
 export interface AuditEntry {
