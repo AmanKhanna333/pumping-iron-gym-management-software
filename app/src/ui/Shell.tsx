@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { Sheet, Toast, topbarEnd } from './kit';
 import { NoticeBell, NoticeSheet } from './Notices';
 import { InstallItem } from './Install';
+import { PasswordSheet } from './PasswordSheet';
 import { today } from '../lib/dates';
 import type { Role } from '../data/types';
 
@@ -59,6 +60,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const items = NAV.filter((n) => allowed(role, n));
   const [more, setMore] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [password, setPassword] = useState(false);
   const switchUser = () => {
     setMore(false);
     if (DEMO) return signOut();
@@ -100,6 +102,11 @@ export function Shell({ children }: { children: ComponentChildren }) {
           <button class="btn btn--sm" type="button" onClick={switchUser}>
             <Icon name="logout" size={18} /> {DEMO ? 'Switch user' : 'Sign out'}
           </button>
+          {!DEMO && (
+            <button class="linkbtn small" type="button" onClick={() => setPassword(true)}>
+              Change my password
+            </button>
+          )}
         </div>
       </nav>
 
@@ -158,6 +165,18 @@ export function Shell({ children }: { children: ComponentChildren }) {
             <Icon name="logout" size={18} /> {DEMO ? 'Switch user' : 'Sign out'}
           </button>
         </div>
+        {!DEMO && (
+          <button
+            class="linkbtn"
+            type="button"
+            onClick={() => {
+              setMore(false);
+              setPassword(true);
+            }}
+          >
+            Change my password
+          </button>
+        )}
         {!DEMO && <SyncNote />}
         {db.value?.sample && <span class="demo-flag">Demo with sample data</span>}
       </Sheet>
@@ -182,6 +201,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
           </button>
         </div>
       </Sheet>
+      {!DEMO && <PasswordSheet open={password} onClose={() => setPassword(false)} />}
       <NoticeSheet />
       <Toast />
     </div>

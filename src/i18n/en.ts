@@ -445,6 +445,18 @@ const en = {
     other: ['In Chrome or Edge, click the install icon at the right end of the address bar.', 'Or open the ⋮ menu and choose “Install Pumping Iron Gym”.'],
     close: 'Close',
   },
+  /** The page each festival greeting links to: it shows the gym's greeting card. */
+  greeting: {
+    title: '{card} from {gym}',
+    description: 'Warm wishes from {gym}, near Bhagat Singh Circle, {town}. Call or WhatsApp {phone}.',
+    lead: 'Warm wishes to you and your family from all of us at {gym}.',
+    save: 'Save the card',
+    whatsapp: 'WhatsApp us',
+    waText: 'Hi, thank you for the {card} wishes!',
+    call: 'Call {phone}',
+    visit: 'See the gym',
+    trial: 'New here? Try a day for ₹{trial}.',
+  },
   notFound: {
     title: 'Page not found',
     text: "This page doesn't exist. Head back to the home page.",

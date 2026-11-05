@@ -65,13 +65,24 @@ export async function receiptPdf(d: DB, p: Payment, balance: number): Promise<Bl
 }
 
 /** Opens the phone's share sheet (WhatsApp etc.) with the file; on computers, downloads it instead. */
-export async function shareFile(blob: Blob, filename: string, text: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
+/** iPhone and iPad: Safari drops the file when text goes with it, so there the text is copied instead. */
+const isIos = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/**
+ * Share a file (to WhatsApp and others) from the phone's share menu, or save it where sharing isn't possible.
+ * On Android the text goes with the file as its caption. On iPhone the text is copied, ready to paste
+ * as the caption ('copied'). Call it straight from a tap: phones only allow sharing right after one.
+ */
+export async function shareFile(blob: Blob, filename: string, text: string): Promise<'shared' | 'copied' | 'downloaded' | 'cancelled'> {
   const file = new File([blob], filename, { type: blob.type });
   const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] })) {
+    const ios = isIos();
+    // Start copying in the same tap, before the share menu opens.
+    const copied = ios && text ? navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false) : Promise.resolve(false);
     try {
-      await nav.share({ files: [file], text });
-      return 'shared';
+      await nav.share(ios ? { files: [file] } : { files: [file], text });
+      return (await copied) ? 'copied' : 'shared';
     } catch {
       return 'cancelled';
     }

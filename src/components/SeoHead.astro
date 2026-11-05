@@ -9,13 +9,17 @@ interface Props {
   description: string;
   alternates: { en: string; hi: string };
   noindex?: boolean;
+  /** A page's own link preview (the greeting card pages): picture, its size and the page address, all absolute. */
+  og?: { image: string; width: number; height: number; alt: string; url: string };
 }
-const { lang, title, description, alternates, noindex } = Astro.props;
+const { lang, title, description, alternates, noindex, og } = Astro.props;
 const s = strings[lang];
 const site = Astro.site ?? new URL(gym.site);
 const abs = (path: string) => new URL(path, site).href;
 const canonical = abs(alternates[lang]);
-const ogImage = abs(lang === 'hi' ? '/og-image-hi.png' : '/og-image.png');
+// Link pictures come from the address that works today (see gym.liveSite), so previews show before the domain moves.
+const live = (path: string) => new URL(path, gym.liveSite).href;
+const ogImage = og?.image ?? live(lang === 'hi' ? '/og-image-hi.png' : '/og-image.png');
 
 const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const sameAs = [gym.links.instagram, gym.links.youtube].filter(Boolean);
@@ -103,13 +107,13 @@ const structuredData = {
 <meta property="og:site_name" content={gym.name} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-<meta property="og:url" content={canonical} />
+<meta property="og:url" content={og?.url ?? canonical} />
 <meta property="og:locale" content={s.locale} />
 <meta property="og:locale:alternate" content={lang === 'en' ? 'hi_IN' : 'en_IN'} />
 <meta property="og:image" content={ogImage} />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content={gym.name} />
+<meta property="og:image:width" content={String(og?.width ?? 1200)} />
+<meta property="og:image:height" content={String(og?.height ?? 630)} />
+<meta property="og:image:alt" content={og?.alt ?? gym.name} />
 <meta name="twitter:card" content="summary_large_image" />
 
 {!noindex && <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />}

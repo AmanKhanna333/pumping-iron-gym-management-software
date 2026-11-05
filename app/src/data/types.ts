@@ -56,6 +56,8 @@ export interface Settings {
   festivalDates?: Record<string, ISODate>;
   /** Owner's own festival messages (festival id + audience → text), replacing the ready-made ones. */
   festivalMessages?: Record<string, string>;
+  /** Owner's choice of greeting card when a festival has more than one (festival id → card slug, see data/cards.ts). */
+  festivalCards?: Record<string, string>;
 }
 
 export interface Note {

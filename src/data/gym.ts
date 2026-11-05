@@ -11,6 +11,11 @@ export const gym = {
   owner: 'Anil Singh',
   foundedYear: 2025,
   site: 'https://pumpingirongym.com',
+  /**
+   * The address that opens the site today. WhatsApp fetches link pictures (greeting cards, the site preview) from here,
+   * so it must work now. At the domain step, change it to the same as `site`.
+   */
+  liveSite: 'https://d1uijlrasy0kvf.cloudfront.net',
 
   /** Shown on the site. */
   phoneDisplay: '8003679008',

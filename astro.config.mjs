@@ -9,7 +9,8 @@ export default defineConfig({
   },
   integrations: [
     sitemap({
-      filter: (page) => !page.includes('/404'),
+      // Leave out the 404 page and the greeting card pages (they are for WhatsApp links, not for Google).
+      filter: (page) => !page.includes('/404') && !page.includes('/g/'),
       i18n: {
         defaultLocale: 'en',
         locales: { en: 'en-IN', hi: 'hi-IN' },

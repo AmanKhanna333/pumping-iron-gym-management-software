@@ -384,6 +384,18 @@ export async function leave() {
   if (!keepWaiting && who) await idbDelete(`pending-${who}`);
 }
 
+/**
+ * Change my own password. `everywhere` also signs this login out on every other phone and browser.
+ * If this phone can't sign back in afterwards, it goes to the sign-in screen (waiting changes are kept).
+ */
+export async function changeMyPassword(oldPassword: string, newPassword: string, everywhere: boolean): Promise<void> {
+  const r = await auth.changePassword(oldPassword, newPassword, everywhere);
+  if (r === 'signInAgain') {
+    await leave();
+    signInNotice.value = 'Your password was changed. Sign in with the new one.';
+  }
+}
+
 async function signedOutElsewhere(message: string) {
   signInNotice.value = message;
   pending.clear();

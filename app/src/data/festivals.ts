@@ -593,8 +593,8 @@ const T: Record<Audience, Record<Lang, string>> = {
     hi: '{greeting}, {name} जी!\n\n{wish}\n\nइस {festival} पर सेहत की एक नई आदत शुरू कीजिए। सिर्फ़ ₹{fee} में {gym} में एक दिन का ट्रायल लीजिए। बस कोई भी दिन बताकर जवाब दीजिए।{offer}\n\nशुभकामनाओं सहित,\nटीम {gym}\nकॉल या WhatsApp: {phone}',
   },
   everyone: {
-    en: '{greeting}!\n\n{wish}\n\nFrom all of us at {gym}, near Bhagat Singh Circle, Pilani.{offer}\n\nTry a day with us for ₹{fee}: wa.me/91{phone}',
-    hi: '{greeting}!\n\n{wish}\n\nभगत सिंह सर्किल, पिलानी के पास {gym} की पूरी टीम की ओर से।{offer}\n\n₹{fee} में एक दिन का ट्रायल: wa.me/91{phone}',
+    en: '{greeting}!\n\n{wish}\n\nFrom all of us at {gym}, near Bhagat Singh Circle, Pilani.{offer}\n\nTry a day with us for ₹{fee}. Call or WhatsApp: {phone}',
+    hi: '{greeting}!\n\n{wish}\n\nभगत सिंह सर्किल, पिलानी के पास {gym} की पूरी टीम की ओर से।{offer}\n\n₹{fee} में एक दिन का ट्रायल। कॉल या WhatsApp: {phone}',
   },
 };
 
@@ -608,23 +608,40 @@ export function templateFor(d: DB, f: Festival, audience: Audience, lang: Lang):
 
 export const defaultTemplate = (audience: Audience, lang: Lang) => T[audience][lang];
 
-/** The message with everything filled in except, when `name` is left out, the person's name. */
-export function festivalMessage(d: DB, f: Festival, audience: Audience, lang: Lang, opts: { name?: string; template?: string; offer?: string } = {}): string {
+/**
+ * The message with everything filled in except, when `name` is left out, the person's name.
+ * With `cardUrl`, a line with the greeting card's link goes at the end (or where the wording has {card}):
+ * WhatsApp then shows the card as a picture above the message.
+ */
+export function festivalMessage(
+  d: DB,
+  f: Festival,
+  audience: Audience,
+  lang: Lang,
+  opts: { name?: string; template?: string; offer?: string; cardUrl?: string } = {},
+): string {
   const year = f.family === 'newyear' ? f.date.slice(0, 4) : '';
   const fillYear = (s: string) => s.replace('{year}', year);
   const offer = (opts.offer ?? d.settings.festivalMessages?.[offerKey(f)] ?? '').trim();
-  return fillTemplate(opts.template ?? templateFor(d, f, audience, lang), {
+  const festival = lang === 'hi' ? f.nameHi : f.name;
+  const cardLine = opts.cardUrl ? (lang === 'hi' ? `आपका ${festival} कार्ड: ${opts.cardUrl}` : `Your ${festival} card: ${opts.cardUrl}`) : '';
+  let template = opts.template ?? templateFor(d, f, audience, lang);
+  if (cardLine && !template.includes('{card}')) template = `${template.trimEnd()}\n\n{card}`;
+  return fillTemplate(template, {
     // Older saved wordings may still have {emoji}: it now fills with nothing.
     emoji: '\u0000',
     greeting: lang === 'hi' ? f.greetingHi : f.greeting,
-    festival: lang === 'hi' ? f.nameHi : f.name,
+    festival,
     wish: fillYear(lang === 'hi' ? f.wishHi : f.wish),
     gym: d.settings.gymName,
     fee: d.settings.trialFee,
     phone: d.settings.phone,
     offer: offer ? `\n\n${lang === 'hi' ? 'त्योहार का ऑफ़र' : 'Festive offer'}: ${offer}` : '\u0000',
     name: opts.name,
+    card: cardLine || '\u0000',
   })
     .replace(/\u0000/g, '')
-    .replace(/^[ \t]+/gm, '');
+    .replace(/^[ \t]+/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
 }

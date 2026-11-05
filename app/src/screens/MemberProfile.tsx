@@ -474,30 +474,26 @@ function PauseSheet({ open, onClose, v }: { open: boolean; onClose: () => void; 
   );
 }
 
-/** Owner only: delete a member for good. Payments stay as "Deleted member" unless the owner removes them too. */
+/** Owner only: delete a member, after a simple "Are you sure?". Payments stay as "Deleted member"; the message afterwards can remove them too. */
 function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
   const d = db.value!;
   const m = v.member;
-  const payments = d.payments.filter((p) => p.memberId === m.id);
-  const total = payments.reduce((s, p) => s + p.amount, 0);
-  const [removePayments, setRemovePayments] = useState(false);
-  const [typed, setTyped] = useState('');
+  const payments = d.payments.filter((p) => p.memberId === m.id).length;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const ready = typed.trim().toUpperCase() === 'DELETE';
-  const name = firstName(m.name);
+  const offline = !DEMO && !navigator.onLine;
 
   const remove = async () => {
     setBusy(true);
     setProblem('');
     try {
       let warnings: string[] = [];
-      if (DEMO) deleteMemberHere(m.id, removePayments);
-      else warnings = await deleteMemberCloud(m.id, removePayments);
+      if (DEMO) deleteMemberHere(m.id, false);
+      else warnings = await deleteMemberCloud(m.id, false);
       go('/members', true);
       if (warnings.length) toast(`${m.name} deleted. ${warnings[0]}`);
-      else if (payments.length && !removePayments)
-        toast(`${m.name} deleted. Their payments stay as "Deleted member".`, {
+      else if (payments)
+        toast(`${m.name} deleted. Their payments stay in the accounts as "Deleted member".`, {
           label: 'Remove payments too',
           run: () => {
             const n = removeDeletedPayments(m.id);
@@ -514,51 +510,19 @@ function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
   return (
     <Sheet open title={`Delete ${m.name}?`} onClose={onClose}>
       <div class="stack">
-        <p>
-          This removes {name}'s details, photo, health answers, notes, plans, visits and greeting ticks, from every phone. It can't be undone in the app.
-        </p>
-        <p class="panel panel--pad small">
-          <strong>Has {name} just left the gym?</strong> You don't need to delete them. When a plan ends they stay as a past member, for festival greetings and offers to come back.
-        </p>
-        {payments.length > 0 && (
-          <div class="stack" role="radiogroup" aria-label="Their payments">
-            <label class="choice">
-              <input type="radio" name="del-pay" checked={!removePayments} onChange={() => setRemovePayments(false)} />
-              <span>
-                <strong>
-                  Keep their {plural(payments.length, 'payment', 'payments')} ({rupees(total)}) as "Deleted member"
-                </strong>
-                <span class="small muted" style={{ display: 'block' }}>
-                  Recommended. Income reports and receipt numbers stay right. Their name and number are removed.
-                </span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="del-pay" checked={removePayments} onChange={() => setRemovePayments(true)} />
-              <span>
-                <strong>Remove their payments too</strong>
-                <span class="small muted" style={{ display: 'block' }}>
-                  Income reports go down by {rupees(total)}.
-                </span>
-              </span>
-            </label>
-          </div>
-        )}
-        <Field label="Type DELETE to confirm">
-          {(fid) => <input id={fid} class="input" autocomplete="off" autocapitalize="characters" value={typed} onInput={(e) => setTyped(inputValue(e))} />}
-        </Field>
-        {!DEMO && !navigator.onLine && <p class="small due">Deleting needs the internet. Try again when this phone is online.</p>}
+        <p>Are you sure? This can't be undone.</p>
+        {offline && <p class="small due">Deleting needs the internet. Try again when this phone is online.</p>}
         {problem && (
           <p class="small due" role="alert">
             {problem}
           </p>
         )}
         <div class="row">
-          <button class="btn btn--danger" type="button" disabled={!ready || busy || (!DEMO && !navigator.onLine)} onClick={() => void remove()}>
-            <Icon name="trash" size={18} /> {busy ? 'Deleting…' : 'Delete for good'}
+          <button class="btn btn--danger" type="button" disabled={busy || offline} onClick={() => void remove()}>
+            <Icon name="trash" size={18} /> {busy ? 'Deleting…' : 'Yes, delete'}
           </button>
           <button class="btn btn--ghost" type="button" onClick={onClose} disabled={busy}>
-            Cancel
+            No
           </button>
         </div>
       </div>

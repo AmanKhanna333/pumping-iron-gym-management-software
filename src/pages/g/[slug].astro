@@ -1,0 +1,10 @@
+---
+import GreetingCardPage from '../../components/pages/GreetingCardPage.astro';
+import { CARDS, type GreetingCard } from '../../../app/src/data/cards';
+
+export function getStaticPaths() {
+  return CARDS.map((card) => ({ params: { slug: card.slug }, props: { card } }));
+}
+const { card } = Astro.props as { card: GreetingCard };
+---
+<GreetingCardPage lang="en" card={card} />

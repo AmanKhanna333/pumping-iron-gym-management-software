@@ -53,7 +53,10 @@ export type SignInResult = { kind: 'ok'; sub: string } | { kind: 'newPassword'; 
 const subOf = (s: CognitoUserSession) => String(s.getIdToken().payload.sub);
 
 export function signIn(phone: string, password: string): Promise<SignInResult> {
-  const Username = `+91${cleanPhone(phone)}`;
+  return signInAs(`+91${cleanPhone(phone)}`, password);
+}
+
+function signInAs(Username: string, password: string): Promise<SignInResult> {
   const user = new CognitoUser({ Username, Pool: pool });
   return new Promise((resolve, reject) => {
     user.authenticateUser(new AuthenticationDetails({ Username, Password: password }), {
@@ -88,6 +91,44 @@ function session(): Promise<CognitoUserSession> {
       else resolve(s);
     }),
   );
+}
+
+/**
+ * Change the signed-in person's own password (old and new go to Cognito only, never to the gym's server).
+ * With `everywhere`, every other phone and browser signed in with this login is signed out too (each one
+ * stops within the hour, when its current pass runs out), and this phone signs straight back in.
+ * Returns 'signInAgain' when the password changed but this phone couldn't sign back in (no internet).
+ */
+export async function changePassword(oldPassword: string, newPassword: string, everywhere: boolean): Promise<'ok' | 'signInAgain'> {
+  const user = pool.getCurrentUser();
+  if (!user) throw new SignedOut();
+  const s = await new Promise<CognitoUserSession>((resolve, reject) =>
+    user.getSession((err: Error | null, sess: CognitoUserSession | null) => (err || !sess ? reject(err && /network|fetch/i.test(err.message) ? new Error(friendly(err)) : new SignedOut()) : resolve(sess))),
+  );
+  // Sign back in as the same login: its phone number, or else the login's own name in Cognito.
+  const phone = String(s.getIdToken().payload.phone_number ?? '');
+  const username = phone ? `+91${cleanPhone(phone)}` : user.getUsername();
+  await new Promise<void>((resolve, reject) =>
+    user.changePassword(oldPassword, newPassword, (err) => {
+      if (!err) return resolve();
+      const code = (err as { code?: string }).code ?? err.name ?? '';
+      if (code === 'NotAuthorizedException') return reject(new Error('Your current password is not right.'));
+      reject(new Error(friendly(err)));
+    }),
+  );
+  if (!everywhere) return 'ok';
+  try {
+    await new Promise<void>((resolve, reject) => user.globalSignOut({ onSuccess: () => resolve(), onFailure: reject }));
+  } catch {
+    // The password is changed either way; other phones still stop when they next need the password.
+    return 'ok';
+  }
+  try {
+    const r = await signInAs(username, newPassword);
+    return r.kind === 'ok' ? 'ok' : 'signInAgain';
+  } catch {
+    return 'signInAgain';
+  }
 }
 
 /** The ID token for API calls (renewed automatically when it runs out after an hour). */

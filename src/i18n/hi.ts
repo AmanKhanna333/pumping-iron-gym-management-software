@@ -446,6 +446,17 @@ const hi: Strings = {
     other: ['Chrome या Edge में एड्रेस बार के दाईं ओर इंस्टॉल वाला आइकन दबाएँ।', 'या ⋮ मेन्यू खोलकर “Install Pumping Iron Gym” चुनें।'],
     close: 'बंद करें',
   },
+  greeting: {
+    title: '{gym} की ओर से {card}',
+    description: 'भगत सिंह सर्किल, {town} के पास {gym} की ओर से शुभकामनाएँ। कॉल या WhatsApp करें: {phone}।',
+    lead: '{gym} की पूरी टीम की ओर से आपको और आपके परिवार को ढेरों शुभकामनाएँ।',
+    save: 'कार्ड सेव करें',
+    whatsapp: 'WhatsApp करें',
+    waText: 'नमस्ते, {card} के लिए धन्यवाद!',
+    call: 'कॉल करें: {phone}',
+    visit: 'जिम देखें',
+    trial: 'पहली बार? ₹{trial} में एक दिन ट्राई करें।',
+  },
   notFound: {
     title: 'पेज नहीं मिला',
     text: 'यह पेज मौजूद नहीं है। होम पेज पर वापस जाएँ।',

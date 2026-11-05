@@ -1358,6 +1358,63 @@ a.tile:hover {
   white-space: pre-wrap;
   line-height: 1.5;
 }
+/* The gym's designed card: its own shape, never cropped. */
+.festhero__card img.festhero__designed {
+  aspect-ratio: auto;
+  height: auto;
+  max-height: 72vh;
+  object-fit: contain;
+}
+.festhero__pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.festhero__pickbtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 2px;
+  border: 2px solid var(--line-2);
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.festhero__pickbtn[aria-pressed='true'] {
+  border-color: var(--yellow);
+  color: var(--ink);
+}
+.festhero__card .festhero__pickbtn img {
+  width: 64px;
+  height: 64px;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 6px;
+}
+/* A message with the card, as WhatsApp shows it: the picture on top, the words under it. */
+.bubble--card {
+  max-width: 380px;
+  padding: 4px 4px 12px;
+  white-space: normal;
+}
+.bubble__card {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 2px 10px 10px 10px;
+  background: var(--well);
+}
+.bubble--card p {
+  margin: 10px 12px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 /* ---------- Notifications bell ---------- */
 .bell {

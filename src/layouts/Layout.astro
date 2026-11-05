@@ -31,10 +31,14 @@ interface Props {
   /** Which page this is: highlights it in the menus and links the language switch to its twin. */
   page: PageId | null;
   noindex?: boolean;
+  /** The language switch's targets, when the page isn't one of the menu pages (the greeting card pages). */
+  alternates?: { en: string; hi: string };
+  /** The page's own link preview (see SeoHead). */
+  og?: { image: string; width: number; height: number; alt: string; url: string };
 }
-const { lang, title, description, page, noindex = false } = Astro.props;
+const { lang, title, description, page, noindex = false, og } = Astro.props;
 const s = strings[lang];
-const alternates = alternatesFor(page ?? 'home');
+const alternates = Astro.props.alternates ?? alternatesFor(page ?? 'home');
 
 /* Data the small scripts below need in the browser. */
 const slot = (x: { open: string; close: string }) => ({
@@ -64,7 +68,7 @@ const siteData = {
 <!doctype html>
 <html lang={lang} dir="ltr">
   <head>
-    <SeoHead lang={lang} title={title} description={description} alternates={alternates} noindex={noindex} />
+    <SeoHead lang={lang} title={title} description={description} alternates={alternates} noindex={noindex} og={og} />
   </head>
   <body>
     <a class="skip-link" href="#main">{s.ui.skip}</a>

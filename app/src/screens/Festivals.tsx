@@ -1,9 +1,10 @@
 /**
  * Festival greetings. Pick a festival, pick who to greet, then send one by one on WhatsApp
- * (the app ticks off who has been sent). A greeting card image goes to the WhatsApp status,
- * a group or a broadcast list in one go.
+ * (the app ticks off who has been sent). When the gym has a designed card for the festival, each
+ * message ends with the card's link and WhatsApp shows the card as a picture above the words.
+ * The card also goes to the WhatsApp status, a group or a broadcast list as a photo.
  */
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { db, me } from '../data/store';
 import { index, can } from '../data/derive';
 import { clearReminders, markReminder, saveSettings, unmarkReminder } from '../data/actions';
@@ -31,6 +32,8 @@ import { waLink } from '../lib/whatsapp';
 import { plural } from '../lib/format';
 import { greetingCard } from '../lib/card';
 import { shareFile } from '../lib/pdf';
+import { cardLink, cardOf, cardPicture, cardSquare, cardsOf } from '../lib/cards';
+import type { GreetingCard } from '../data/cards';
 import type { DB, ReminderSent } from '../data/types';
 
 interface Person {
@@ -154,40 +157,71 @@ export function Festivals() {
 
 function FestivalHero({ f, lang, setLang, owner }: { f: Festival; lang: Lang; setLang: (l: Lang) => void; owner: boolean }) {
   const d = db.value!;
+  const card = cardOf(d, f);
+  const choices = cardsOf(f);
   const [url, setUrl] = useState('');
+  const [broken, setBroken] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The picture to share, ready before the tap (phones only open the share menu straight after a tap).
+  const ready = useRef<{ key: string; blob: Blob } | null>(null);
   const savedOffer = d.settings.festivalMessages?.[offerKey(f)] ?? '';
   const [offer, setOffer] = useState(savedOffer);
   const [editDate, setEditDate] = useState(false);
   const [date, setDate] = useState(f.date);
   useEffect(() => setOffer(savedOffer), [f.id]);
+  useEffect(() => setBroken(false), [card?.slug]);
+  const designed = card && !broken ? card : undefined;
+  const drawInfo = { gymName: d.settings.gymName, phone: d.settings.phone, address: d.settings.address, trialFee: d.settings.trialFee };
 
-  // The card preview, drawn on this phone.
+  // The gym's designed card comes from the website; without one, the app draws a card on this phone.
   useEffect(() => {
     let live = true;
     let made = '';
-    greetingCard(f, lang, { gymName: d.settings.gymName, phone: d.settings.phone, address: d.settings.address, trialFee: d.settings.trialFee })
-      .then((b) => {
-        made = URL.createObjectURL(b);
-        if (live) setUrl(made);
-      })
-      .catch(() => undefined);
+    ready.current = null;
+    const key = designed ? designed.slug : `${f.id}-${lang}`;
+    if (designed) {
+      fetch(cardPicture(designed))
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no card'))))
+        .then((b) => {
+          if (live) ready.current = { key, blob: b };
+        })
+        .catch(() => undefined);
+    } else {
+      greetingCard(f, lang, drawInfo)
+        .then((b) => {
+          made = URL.createObjectURL(b);
+          if (!live) return;
+          ready.current = { key, blob: b };
+          setUrl(made);
+        })
+        .catch(() => undefined);
+    }
     return () => {
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [f.id, f.date, lang]);
+  }, [f.id, f.date, lang, designed?.slug]);
 
   const shareCard = async () => {
-    setBusy(true);
-    try {
-      const blob = await greetingCard(f, lang, { gymName: d.settings.gymName, phone: d.settings.phone, address: d.settings.address, trialFee: d.settings.trialFee });
-      const text = festivalMessage(d, f, 'everyone', lang);
-      const r = await shareFile(blob, `${f.family}-${f.date.slice(0, 4)}.jpg`, text);
-      if (r === 'downloaded') toast('Card saved to this phone. Post it on your WhatsApp status or a group.');
-    } finally {
-      setBusy(false);
+    const text = festivalMessage(d, f, 'everyone', lang);
+    const name = designed ? `${d.settings.gymName} ${designed.title}.jpg` : `${f.family}-${f.date.slice(0, 4)}.jpg`;
+    const key = designed ? designed.slug : `${f.id}-${lang}`;
+    let blob = ready.current?.key === key ? ready.current.blob : null;
+    if (!blob) {
+      setBusy(true);
+      try {
+        blob = await greetingCard(f, lang, drawInfo);
+      } finally {
+        setBusy(false);
+      }
     }
+    const r = await shareFile(blob, name, text);
+    if (r === 'downloaded') toast('Card saved to this phone. Post it on your WhatsApp status or a group.');
+    else if (r === 'copied') toast('The message is copied: paste it under the photo in WhatsApp.');
+  };
+  const pickCard = (c: GreetingCard) => {
+    saveSettings({ festivalCards: { ...(d.settings.festivalCards ?? {}), [f.id]: c.slug } });
+    toast('Card changed for everyone at the desk');
   };
   const saveOffer = () => {
     saveSettings({ festivalMessages: { ...(d.settings.festivalMessages ?? {}), [offerKey(f)]: offer.trim() } });
@@ -204,7 +238,25 @@ function FestivalHero({ f, lang, setLang, owner }: { f: Festival; lang: Lang; se
 
   return (
     <div class="festhero panel">
-      <div class="festhero__card">{url ? <img src={url} alt={`Greeting card: ${f.greeting}, from ${d.settings.gymName}`} /> : <div class="festhero__placeholder" aria-hidden="true" />}</div>
+      <div class="festhero__card">
+        {designed ? (
+          <img class="festhero__designed" src={cardPicture(designed)} alt={designed.alt} onError={() => setBroken(true)} />
+        ) : url ? (
+          <img src={url} alt={`Greeting card: ${f.greeting}, from ${d.settings.gymName}`} />
+        ) : (
+          <div class="festhero__placeholder" aria-hidden="true" />
+        )}
+        {owner && designed && choices.length > 1 && (
+          <div class="festhero__pick" role="group" aria-label="Which card">
+            {choices.map((c, i) => (
+              <button type="button" class="festhero__pickbtn" aria-pressed={c.slug === designed.slug} onClick={() => c.slug !== designed.slug && pickCard(c)}>
+                <img src={cardSquare(c)} alt="" />
+                <span>Card {i + 1}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div class="festhero__body stack">
         <div>
           <p class="festhero__name">
@@ -265,12 +317,21 @@ function FestivalHero({ f, lang, setLang, owner }: { f: Festival; lang: Lang; se
           )}
         </Field>
 
+        {designed ? (
+          <p class="small">
+            <strong>The gym's card goes with every message.</strong> WhatsApp shows it as a picture above the words.
+          </p>
+        ) : card ? (
+          <p class="small muted">The gym's card for {f.name} couldn't be loaded (no internet?). Messages still carry its link.</p>
+        ) : (
+          <p class="small muted">No designed card for {f.name} yet, so messages go as words only. The app draws the card shown here for sharing.</p>
+        )}
         <div class="row">
-          <button class="btn btn--primary" type="button" onClick={shareCard} disabled={busy}>
-            <Icon name="share" size={18} /> {busy ? 'Making the card…' : 'Share greeting card'}
+          <button class="btn btn--primary" type="button" onClick={() => void shareCard()} disabled={busy}>
+            <Icon name="share" size={18} /> {busy ? 'Making the card…' : 'Share card as a photo'}
           </button>
         </div>
-        <p class="small muted">For your WhatsApp status, a group or a broadcast list: the card and a short message go together.</p>
+        <p class="small muted">For your WhatsApp status, a group or a broadcast list.</p>
       </div>
     </div>
   );
@@ -289,13 +350,16 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
   const sentAt = new Map<string, ReminderSent>();
   for (const r of d.reminders) if (r.stage === stage && (sentAt.get(r.memberId)?.at ?? '') < r.at) sentAt.set(r.memberId, r);
   const unsent = rows.filter((p) => !sentAt.has(p.id));
-  const textFor = (name?: string) => festivalMessage(d, f, audience, lang, { name: name ? firstName(name) : undefined, template });
+  const card = cardOf(d, f);
+  const cardUrl = card ? cardLink(card, lang) : undefined;
+  const textFor = (name?: string) => festivalMessage(d, f, audience, lang, { name: name ? firstName(name) : undefined, template, cardUrl });
   const linkFor = (p: Person) => (audience === 'leads' ? waLink(p.sample ? undefined : p.phone, textFor(p.name)) : memberWa(p, textFor(p.name)));
 
   const preview = textFor(audience === 'everyone' ? undefined : rows[0]?.name ?? 'Ramesh');
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(textFor());
+      // Copied words are for pasting under the card photo, so they leave out the card's link.
+      await navigator.clipboard.writeText(festivalMessage(d, f, audience, lang, { template }));
       toast('Message copied');
     } catch {
       toast("Couldn't copy here. Press and hold the message to copy it.");
@@ -339,6 +403,7 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
             />
             <p class="small muted">
               {'{name}'} becomes each person's first name. {'{wish}'}, {'{greeting}'} and {'{offer}'} fill in by themselves.
+              {card ? ` The card's link goes at the end, or where you put ${'{card}'}.` : ''}
             </p>
             <div class="row">
               {owner && template !== saved && (
@@ -354,9 +419,7 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
             </div>
           </div>
         ) : (
-          <p class="bubble" lang={lang}>
-            {preview}
-          </p>
+          <MessagePreview text={preview} lang={lang} card={card} />
         )}
       </Section>
 
@@ -439,7 +502,9 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
         </Section>
       )}
 
-      {sending && <SendAll f={f} audience={audience} rows={rows} stage={stage} textFor={textFor} linkFor={linkFor} lang={lang} onClose={() => setSending(false)} />}
+      {sending && (
+        <SendAll f={f} audience={audience} rows={rows} stage={stage} textFor={textFor} linkFor={linkFor} lang={lang} card={card} onClose={() => setSending(false)} />
+      )}
       <Sheet open={restart} title="Start again?" onClose={() => setRestart(false)}>
         <div class="stack">
           <p>
@@ -459,6 +524,24 @@ function Sender({ f, audience, lang, owner }: { f: Festival; audience: Audience;
   );
 }
 
+/** The message as it will look in WhatsApp: the card's picture on top when there is one. */
+function MessagePreview({ text, lang, card }: { text: string; lang: Lang; card?: GreetingCard }) {
+  const [broken, setBroken] = useState(false);
+  if (!card || broken) {
+    return (
+      <p class="bubble" lang={lang}>
+        {text}
+      </p>
+    );
+  }
+  return (
+    <div class="bubble bubble--card">
+      <img class="bubble__card" src={cardSquare(card)} alt="" onError={() => setBroken(true)} />
+      <p lang={lang}>{text}</p>
+    </div>
+  );
+}
+
 /** How many to send before suggesting a short break: WhatsApp can limit numbers that send very fast. */
 const BREAK_EVERY = 50;
 
@@ -471,6 +554,7 @@ function SendAll(props: {
   lang: Lang;
   textFor: (name?: string) => string;
   linkFor: (p: Person) => string;
+  card?: GreetingCard;
   onClose: () => void;
 }) {
   const { f, audience, rows, stage } = props;
@@ -544,9 +628,7 @@ function SendAll(props: {
             </div>
             <details class="sendall__msg">
               <summary>See the message</summary>
-              <p class="bubble" lang={props.lang}>
-                {props.textFor(p.name)}
-              </p>
+              <MessagePreview text={props.textFor(p.name)} lang={props.lang} card={props.card} />
             </details>
             <WaButton big block busy={opening} href={props.linkFor(p)} label={opening ? 'Opening WhatsApp…' : `Send to ${firstName(p.name)}`} onSent={onSend} />
             <div class="row">
@@ -564,7 +646,10 @@ function SendAll(props: {
                 </button>
               )}
             </div>
-            <p class="small muted">After you press Send in WhatsApp, come back here: {queue[1] ? `${firstName(queue[1].name)} is next.` : 'that was the last one.'}</p>
+            <p class="small muted">
+              {props.card ? 'In WhatsApp, wait a moment for the card picture to show above the message, then press Send. ' : 'After you press Send in WhatsApp, '}
+              Come back here: {queue[1] ? `${firstName(queue[1].name)} is next.` : 'that was the last one.'}
+            </p>
           </div>
         ) : (
           <div class="panel panel--pad stack">

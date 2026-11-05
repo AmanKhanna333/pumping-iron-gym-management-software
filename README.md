@@ -50,6 +50,7 @@ The `app/` folder holds the gym management web app (members, payments, renewals,
 | Any Hindi wording | `src/i18n/hi.ts` (same keys as English) |
 | Member testimonials | `src/data/testimonials.ts` |
 | Photos | drop files into `src/assets/photos/` (names below) |
+| Festival greeting cards | drop the picture into `src/assets/greetings/<card>.jpg` and add a line to `app/src/data/cards.ts` |
 | Logo, UPI QR code | drop files into `src/assets/brand/` |
 | Colours, fonts, type sizes | `src/styles/global.css` (the `:root` block at the top) |
 | Textures, glass, gold, motion | `src/styles/effects.css` |
@@ -144,6 +145,7 @@ src/
   scripts/site.ts        quick menu, "Open now", offer expiry, enquiry form, language memory
   styles/global.css      colours, fonts, buttons
   assets/photos/         gym photos (you add these)
+  assets/greetings/      the gym's festival greeting cards (pages at /g/<card>/)
   assets/brand/          logo and UPI QR (you add these)
   pages/                 the 7 English pages, pages/hi/ the 7 Hindi pages, and the 404 page
 public/                  favicon, link-preview images, robots.txt, hosting headers
