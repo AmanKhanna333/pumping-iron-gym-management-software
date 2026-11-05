@@ -113,10 +113,12 @@ export const photoNames = {
   cardioGym: 'floor-cardio-gym',
   terraceGym: 'floor-terrace-gym',
   gallery: ['gallery-1', 'gallery-2', 'gallery-3', 'gallery-4', 'gallery-5', 'gallery-6'],
+  /** On laptops the first gallery box is square instead of 16:9: a square crop of gallery-1 (uses gallery-1 if missing). */
+  galleryWideLaptop: 'gallery-1-laptop',
 } as const;
 
-/** Which part of a photo stays in view when its box crops it (CSS object-position). */
-export const photoPositions: Record<string, string | undefined> = {
-  'floor-cardio': '50% 46%',
-  'floor-cardio-gym': '50% 46%',
-};
+/**
+ * Which part of a photo stays in view when its box crops it (CSS object-position).
+ * The photos are already cropped to their box's shape (tools/crop-photos.mjs), so none is needed now.
+ */
+export const photoPositions: Record<string, string | undefined> = {};

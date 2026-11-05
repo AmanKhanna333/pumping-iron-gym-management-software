@@ -13,4 +13,8 @@ gallery-1 ... gallery-6   The Gym page gallery (gallery-1 is the wide one)
 
 Example: hero.jpg, floor-cardio.jpg, gallery-3.webp
 Any size works. The build resizes and converts them.
+
+Each box has a fixed shape: hero 4:3, coach and coach-home 4:5, floors 4:3, gallery-1 16:9,
+gallery-2 to gallery-6 square. To make a new photo fit its box exactly, put the uncropped photo in
+originals/<name>.jpg, set where to crop in tools/crop-photos.mjs, and run: node tools/crop-photos.mjs
 Save photos without location data (EXIF). Only use photos of people who agreed to be on the site.

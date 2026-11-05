@@ -39,13 +39,13 @@ const {
 const image = findPhoto(name);
 
 // The box crops the photo ("cover"). When the photo is wider than the box, only part of its width shows,
-// so ask the browser for a bigger file to keep that part sharp. Parallax zooms in a further 16%.
+// so ask the browser for a bigger file to keep that part sharp. Parallax zooms in a further 6%.
 const aspect = (r: string) => {
   const [w, h] = r.split('/').map((n) => parseFloat(n));
   return w && h ? w / h : 4 / 3;
 };
 const narrowest = Math.min(aspect(ratio), wideRatio ? aspect(wideRatio) : Infinity);
-const zoom = (image ? Math.max(1, image.width / image.height / narrowest) : 1) * (parallax ? 1.16 : 1);
+const zoom = (image ? Math.max(1, image.width / image.height / narrowest) : 1) * (parallax ? 1.06 : 1);
 const scaleLength = (len: string) => len.replace(/(\d+(?:\.\d+)?)(px|vw)/g, (_, n: string, unit: string) => `${Math.round(parseFloat(n) * zoom)}${unit}`);
 const scaledSizes = sizes
   .split(',')

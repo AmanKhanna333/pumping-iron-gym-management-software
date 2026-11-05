@@ -1,6 +1,7 @@
 ---
 import Photo from '../Photo.astro';
 import { photoNames } from '../../data/gym';
+import { findPhoto } from '../../lib/photos';
 import { strings, fill, type Lang } from '../../lib/site';
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
 const { lang } = Astro.props;
 const all = strings[lang];
 const s = all.gallery;
+// The first box is 16:9 on phones and square on laptops: each gets a photo cropped to its own shape.
+const laptopFirst = findPhoto(photoNames.galleryWideLaptop) ? photoNames.galleryWideLaptop : null;
 ---
 <section id="gallery" class="section gallery grid-bg" aria-labelledby="gallery-title">
   <div class="container">
@@ -19,16 +22,29 @@ const s = all.gallery;
     <ul role="list" class="gallery__grid stagger">
       {
         photoNames.gallery.map((name, i) => (
-          <li class:list={['gallery__item lift', { 'gallery__item--wide': i === 0 }]}>
+          <li class:list={['gallery__item lift', { 'gallery__item--wide': i === 0, 'gallery__item--two': i === 0 && laptopFirst }]}>
             <Photo
+              class={i === 0 && laptopFirst ? 'gallery__phone' : undefined}
               name={name}
               alt={s.alts[i] ?? fill(s.alt, { n: i + 1 })}
               placeholder={all.ui.photoComing}
               ratio={i === 0 ? '16 / 9' : '1 / 1'}
-              sizes={i === 0 ? '(min-width: 900px) 780px, 100vw' : '(min-width: 900px) 380px, 50vw'}
+              sizes={i === 0 ? (laptopFirst ? '100vw' : '(min-width: 900px) 780px, 100vw') : '(min-width: 900px) 380px, 50vw'}
               widths={i === 0 ? [640, 960, 1400] : [320, 480, 760]}
               parallax
             />
+            {i === 0 && laptopFirst && (
+              <Photo
+                class="gallery__laptop"
+                name={laptopFirst}
+                alt={s.alts[0] ?? fill(s.alt, { n: 1 })}
+                placeholder={all.ui.photoComing}
+                ratio="1 / 1"
+                sizes="780px"
+                widths={[640, 960]}
+                parallax
+              />
+            )}
           </li>
         ))
       }
@@ -70,6 +86,18 @@ const s = all.gallery;
     .gallery__item--wide :global(.photo) {
       aspect-ratio: auto !important;
       height: 100%;
+    }
+  }
+  /* Only one of the first box's two crops is shown (and downloaded: hidden lazy images aren't fetched). */
+  .gallery__item--two :global(.gallery__laptop) {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .gallery__item--two :global(.gallery__phone) {
+      display: none;
+    }
+    .gallery__item--two :global(.gallery__laptop) {
+      display: block;
     }
   }
 </style>
