@@ -32,7 +32,7 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | API routes | `GET /{proxy+}` and `POST /{proxy+}` (JWT authorizer `staff-login`); stage `$default`, auto-deploy. The open `GET /health` route is removed: nothing without a login reaches the function (test health from the Lambda console instead) |
 | API sign-in check | JWT issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_GtOsQSgUm`, audience = the app client ID |
 | API CORS | origin `https://d1uijlrasy0kvf.cloudfront.net`; headers authorization, content-type; methods GET, POST, OPTIONS; max age 600 |
-| API throttling | default burst 10, rate 5; route `GET /{proxy+}` (loading all the gym's data) burst 5, rate 1; route `POST /{proxy+}` burst 10, rate 2. Emergency switch: set the default to 0 and 0 and every API call stops (and stops costing) until it is set back |
+| API throttling | default burst 10, rate 5; route `GET /{proxy+}` (loading all the gym's data) burst 5, rate 1; route `POST /{proxy+}` burst 10, rate 2. Emergency switch: Lambda → the function → **Throttle** (sets its concurrency to 0: every call is refused and nothing behind it runs or costs) until **Edit concurrency** turns it back. Setting the API's default to 0 is not enough on its own, because the two route limits override it |
 | App address | `https://d1uijlrasy0kvf.cloudfront.net/app/` (files in the site bucket under `app/`) |
 | Receipt PDFs | `r/<random>.pdf` in the site bucket, sent to members as links; never delete `r/` when uploading the site |
 | Greeting cards | `g/<card>/` pages and `g/<card>.jpg`, `g/<card>-share.jpg` pictures, built with the website from `src/assets/greetings/`; the festival greetings link to them |
@@ -44,8 +44,9 @@ These values are also in `app/src/config.ts`.
 | Piece | Setting |
 | --- | --- |
 | Root sign-in | MFA on (authenticator app or passkey); no access keys |
-| Budget | `pumping-iron-monthly`, USD 3 a month (monthly cost budget template: emails at 85% and 100% actual, 100% forecast) |
-| Cost Anomaly Detection | default services monitor, daily email summary |
+| Budget | `pumping-iron-monthly`, USD 3 a month (monthly cost budget template: emails at 85% and 100% actual, 100% forecast); to be narrowed to the tag `Project = pumping-iron-gym`. The account also has a whole-account $10 budget (it also hosts a hotel site) |
+| Tags | `Project = pumping-iron-gym` on both buckets, the table, the function, the API (set with CloudShell: the HTTP API page has no Tags section), the log group, CloudFront and the user pool |
+| Cost Anomaly Detection | default services monitor; subscription `anomaly-alerts`, daily summary, threshold $3 (AWS's own Default-Services-Subscription, $100 and 40%, left as is) |
 | Lambda logs | `/aws/lambda/pumping-iron-desk-api`, kept 1 month |
 | Cognito app client | token revocation on (needed for "sign out every other phone") |
 | S3 | Block Public Access on for both buckets (the site is served only through CloudFront) |
