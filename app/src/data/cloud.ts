@@ -253,6 +253,24 @@ async function flush(): Promise<void> {
 
 let lastRefresh = 0;
 
+/**
+ * Member photo links, kept between refreshes. The server signs a new link on every load; using the same
+ * link again for the same photo (while it is well inside its 6 hours) lets the phone show the photo from
+ * its own cache instead of downloading every photo again every few minutes.
+ */
+const photoLinks = new Map<string, { url: string; at: number }>();
+const PHOTO_LINK_REUSE = 4 * 3600e3;
+function keepPhotoLinks(d: DB) {
+  const now = Date.now();
+  for (const m of d.members) {
+    const key = (m as { photoKey?: string }).photoKey;
+    if (!key || !m.photo) continue;
+    const old = photoLinks.get(key);
+    if (old && now - old.at < PHOTO_LINK_REUSE) m.photo = old.url;
+    else photoLinks.set(key, { url: m.photo, at: now });
+  }
+}
+
 /** Fetch everything fresh from the server, then lay this phone's waiting changes on top. */
 export async function refresh(tries = 3): Promise<void> {
   const before = saves;
@@ -262,6 +280,7 @@ export async function refresh(tries = 3): Promise<void> {
   if (saves !== before) return tries > 1 ? refresh(tries - 1) : undefined;
   lastRefresh = Date.now();
   const next = r.db;
+  keepPhotoLinks(next);
   for (const ch of pending.values()) {
     const name = COLLECTIONS[ch.c];
     const list = next[name] as any[];
@@ -279,6 +298,8 @@ export async function refresh(tries = 3): Promise<void> {
 }
 
 let started = false;
+let lastUse = Date.now();
+const IDLE_AFTER = 15 * 60_000;
 function startTimers() {
   if (started) return;
   started = true;
@@ -290,12 +311,21 @@ function startTimers() {
   window.addEventListener('offline', () => (syncState.value = waiting.value ? 'offline' : syncState.value));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !sub) return;
+    lastUse = Date.now();
     schedule(100);
     if (Date.now() - lastRefresh > 60_000) void refresh().catch(() => undefined);
   });
-  // Pick up what other phones saved, every 3 minutes while the app is open.
+  // Pick up what other phones saved, every 3 minutes while the app is open and in use. A phone left
+  // open at the desk with nobody touching it stops after 15 minutes, and catches up at the next tap.
+  const idle = () => Date.now() - lastUse > IDLE_AFTER;
+  const used = () => {
+    const wasIdle = idle();
+    lastUse = Date.now();
+    if (wasIdle && sub && !inflight && Date.now() - lastRefresh > 60_000) void refresh().catch(() => undefined);
+  };
+  for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, used, { passive: true, capture: true });
   setInterval(() => {
-    if (sub && document.visibilityState === 'visible' && !inflight) void refresh().catch(() => undefined);
+    if (sub && document.visibilityState === 'visible' && !inflight && !idle()) void refresh().catch(() => undefined);
   }, 180_000);
 }
 

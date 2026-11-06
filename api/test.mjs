@@ -106,6 +106,7 @@ await call('POST', '/sync', desk, { puts: [{ c: 'member', rec: { ...m1, photoKey
 r = await call('GET', '/bootstrap', desk);
 const ram = r.body.db.members.find(m => m.id === 'm1');
 check('members come back with a private photo link', ram?.photo?.includes('X-Amz-Signature') && ram.photoKey === key, ram);
+check('photo links let the phone keep the photo for 6 hours', ram?.photo?.includes('response-cache-control=private%2C%20max-age%3D21600'), ram?.photo);
 
 // Staff
 r = await call('POST', '/staff', desk, { staff: { name: 'X', phone: '9000000200', role: 'desk' }, password: 'Test@1234' });
@@ -156,12 +157,17 @@ r = await call('GET', '/bootstrap', trainer);
 check('online calendar: trainers do not get it', r.body.db.festcal === undefined, r.body.db.festcal);
 r = await call('POST', '/festival-calendar', desk);
 check('online calendar: only the owner can check now', r.status === 403, r);
+// The last check is now old enough for "Check now" to look again (the server allows one every 10 minutes).
+const { DynamoDBClient: DC, UpdateItemCommand } = require(API + '/node_modules/@aws-sdk/client-dynamodb');
+await new DC({}).send(new UpdateItemCommand({ TableName: 'pumping-iron-desk', Key: { pk: { S: 'festcal' }, sk: { S: 'india' } }, UpdateExpression: 'SET #d.#c = :t', ExpressionAttributeNames: { '#d': 'data', '#c': 'checkedAt' }, ExpressionAttributeValues: { ':t': { S: new Date(Date.now() - 20 * 60_000).toISOString() } } }));
 calMode = 'badkey';
 r = await call('POST', '/festival-calendar', owner);
 check('online calendar: a wrong key is reported, the old dates kept', r.status === 200 && /key is not right/.test(r.body.festcal.error) && r.body.festcal.dates.length === fc.dates.length, r.body);
 calMode = 'ok';
 r = await call('POST', '/festival-calendar', owner);
 check('online calendar: check now works again', r.status === 200 && !r.body.festcal.error && calCalls.length === before + 4, { r: r.body, calls: calCalls.length });
+for (let i = 0; i < 5; i++) r = await call('POST', '/festival-calendar', owner);
+check('online calendar: pressing Check now again and again uses no more lookups (10-minute guard)', r.status === 200 && r.body.festcal.status === 'on' && calCalls.length === before + 4, { calls: calCalls.length });
 
 // Deleting a member
 const S3 = require(API + '/node_modules/@aws-sdk/client-s3');
@@ -181,8 +187,20 @@ await call('POST', '/sync', owner, { puts: [
 ] });
 const pdf = Buffer.from('%PDF-1.4\n' + 'x'.repeat(400)).toString('base64');
 r = await call('POST', '/receipt-link', owner, { paymentId: 'p5', pdf });
+const firstPdf = r.body.url?.split('example.test/')[1];
+r = await call('POST', '/receipt-link', owner, { paymentId: 'p5', pdf, replace: true });
 const pdfKey = r.body.url?.split('example.test/')[1];
 check('delete setup: receipt PDF saved', r.status === 200 && !!pdfKey, r);
+const firstLeft = (await s3.send(new S3.ListObjectsV2Command({ Bucket: 'site-test', Prefix: firstPdf }))).Contents ?? [];
+check('a receipt made again takes the old PDF off the website', firstPdf && firstPdf !== pdfKey && firstLeft.length === 0, { firstPdf, pdfKey, firstLeft });
+
+// Hardening: the receipt link and the Deleted-member mark can only come from the server.
+r = await call('POST', '/sync', desk, { puts: [{ c: 'payment', rec: { ...p1, id: 'p9', memberId: 'm5', receiptUrl: 'https://evil.test/r/fake.pdf', deletedMember: true } }] });
+const p9 = r.body.saved?.[0]?.rec;
+check('a phone cannot set a payment\'s receipt link or Deleted-member mark', p9 && !('receiptUrl' in p9) && !('deletedMember' in p9), p9);
+r = await call('POST', '/sync', owner, { puts: [{ c: 'payment', rec: { ...p9, receiptUrl: 'https://evil.test/r/x.pdf' } }] });
+check('an edit keeps the server\'s own receipt link (none here)', r.body.saved?.[0] && !('receiptUrl' in r.body.saved[0].rec), r.body.saved?.[0]?.rec);
+await call('POST', '/sync', owner, { deletes: [{ c: 'payment', rec: { id: 'p9' } }] });
 r = await call('POST', '/member/delete', desk, { id: 'm5' });
 check('delete: only the owner', r.status === 403, r);
 r = await call('POST', '/member/delete', owner, { id: 'm5', payments: 'keep' });
@@ -200,6 +218,9 @@ r = await call('POST', '/member/delete', owner, { id: 'm5' });
 check('delete: twice -> 404', r.status === 404, r);
 r = await call('POST', '/member/delete', owner, { id: 'm6', payments: 'remove' });
 check('delete: payments removed too when asked', r.status === 200 && r.body.removed.some((x) => x.c === 'payment' && x.key === 'p6') && !r.body.saved.length, r.body);
+r = await call('POST', '/sync', owner, { puts: [{ c: 'payment', rec: { ...kept5, payerName: 'Back Again', payerPhone: '9876500005', deletedMember: false, receiptUrl: 'https://evil.test/r/y.pdf' } }] });
+const k5 = r.body.saved?.[0]?.rec;
+check('an edit to a deleted member\'s payment stays "Deleted member"', k5?.payerName === 'Deleted member' && k5.deletedMember === true && !k5.payerPhone && !('receiptUrl' in k5), k5);
 r = await call('POST', '/sync', owner, { deletes: [{ c: 'payment', rec: { id: 'p5' } }] });
 check('later: owner removes the kept payment', r.body.removed?.length === 1, r.body);
 cal.close();

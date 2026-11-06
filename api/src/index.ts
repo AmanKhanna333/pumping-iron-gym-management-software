@@ -293,7 +293,13 @@ async function bootstrap(who: Caller) {
     await Promise.all(
       out.members.map(async (m: Rec) => {
         delete m.photo;
-        if (m.photoKey) m.photo = await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: m.photoKey }), { expiresIn: 6 * 3600 });
+        if (m.photoKey)
+          m.photo = await getSignedUrl(
+            s3,
+            // The phone may keep the photo for the link's 6 hours instead of downloading it again.
+            new GetObjectCommand({ Bucket: BUCKET, Key: m.photoKey, ResponseCacheControl: 'private, max-age=21600' }),
+            { expiresIn: 6 * 3600 },
+          );
       }),
     );
   }
@@ -314,7 +320,10 @@ async function checkCalendar(who: Caller) {
   const me = await loadMe(who);
   if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can check the online calendar.');
   if (!CALENDARIFIC_KEY) return { festcal: { status: 'off', dates: [] } satisfies OnlineCalendar };
-  const festcal = await onlineCalendar(calendarStore, CALENDARIFIC_KEY, new Date(), true);
+  // At most one real check every 10 minutes, however often "Check now" is pressed: the free plan has 500 lookups a month.
+  const saved = await calendarStore.get().catch(() => undefined);
+  const recent = saved?.checkedAt && !saved.error && Date.now() - Date.parse(saved.checkedAt) < 10 * 60_000;
+  const festcal = recent ? { ...saved!, status: 'on' as const } : await onlineCalendar(calendarStore, CALENDARIFIC_KEY, new Date(), true);
   await writeAudit(who, me.name, 'check', 'festcal', 'india');
   return { festcal };
 }
@@ -375,8 +384,15 @@ async function sync(who: Caller, body: SyncBody) {
         refused.push({ c, key, reason: 'Only the owner can change a saved payment.' });
         continue;
       }
-      if (old) data.receiptNo = old.receiptNo;
-      else {
+      // The receipt's PDF link and the "Deleted member" mark are set by the server only, never by a phone,
+      // so a changed record can't point a member's WhatsApp receipt somewhere else.
+      delete data.receiptUrl;
+      delete data.deletedMember;
+      if (old) {
+        data.receiptNo = old.receiptNo;
+        if (old.receiptUrl) data.receiptUrl = old.receiptUrl;
+        if (old.deletedMember) Object.assign(data, { deletedMember: true, payerName: DELETED_NAME, payerPhone: undefined });
+      } else {
         const s = (await getItem('settings', 'gym')) as Settings | undefined;
         data.receiptNo = `${s?.receiptPrefix ?? 'PIG-'}${String(await nextNumber('receipt')).padStart(4, '0')}`;
         data.by = me.name;
@@ -571,6 +587,9 @@ async function receiptLink(who: Caller, body: Rec) {
   const saved = { ...payment, receiptUrl: url };
   await putItem('payment', id, saved, me.name);
   await writeAudit(who, me.name, 'receipt link', 'payment', id);
+  // A receipt made again replaces the old PDF: the old one is taken off the website.
+  const oldKey = receiptKey(payment.receiptUrl);
+  if (oldKey && oldKey !== `r/${token}.pdf`) await s3.send(new DeleteObjectCommand({ Bucket: RECEIPTS_BUCKET, Key: oldKey })).catch(() => undefined);
   return { url, payment: saved };
 }
 
@@ -648,9 +667,11 @@ async function deleteMember(who: Caller, body: Rec) {
     }
   }
   if (BUCKET) {
-    let keys: string[] = member.photoKey ? [String(member.photoKey)] : [];
+    // Only this member's own photos: a photoKey pointing anywhere else is ignored.
+    const mine = `members/${String(id).replace(/[^\w-]/g, '')}/`;
+    let keys: string[] = member.photoKey && String(member.photoKey).startsWith(mine) ? [String(member.photoKey)] : [];
     try {
-      const list = await s3.send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: `members/${String(id).replace(/[^\w-]/g, '')}/` }));
+      const list = await s3.send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: mine }));
       keys = [...new Set([...keys, ...(list.Contents ?? []).map((o) => o.Key!).filter(Boolean)])];
     } catch {
       /* without the list permission, the current photo is still deleted */

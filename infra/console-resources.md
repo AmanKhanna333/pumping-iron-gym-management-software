@@ -12,7 +12,7 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | CloudFront Function (page addresses) | `pumping-iron-gym-router` |
 | Response headers policy | `pumping-iron-gym-headers` |
 | Error pages | 403 and 404 both show `/404.html` with status 404 |
-| Pricing plan | CloudFront Free plan; no WAF |
+| Pricing plan | CloudFront Free flat-rate plan: no overage charges, even under attack; core WAF protections on (rate limiting needs a non-S3 origin, so it isn't offered) |
 
 ## Desk app
 
@@ -29,12 +29,24 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | Lambda role permission | inline policy `pumping-iron-desk-api-access`: the table; read, write and delete `members/*` in the photos bucket, and list it under `members/`; write and delete `r/*` in the site bucket (receipt PDFs); staff-login admin actions on the user pool |
 | Online festival calendar | Calendarific free plan (500 lookups a month; the server uses about 5). Dates are shown with "Festival dates by Calendarific", as the free plan asks |
 | API Gateway (HTTP API) | `pumping-iron-desk-api`, `https://9i6t3xule6.execute-api.ap-south-1.amazonaws.com` |
-| API routes | `GET /{proxy+}` and `POST /{proxy+}` (JWT authorizer `staff-login`), `GET /health` (open); stage `$default`, auto-deploy |
+| API routes | `GET /{proxy+}` and `POST /{proxy+}` (JWT authorizer `staff-login`); stage `$default`, auto-deploy. The open `GET /health` route is removed: nothing without a login reaches the function (test health from the Lambda console instead) |
 | API sign-in check | JWT issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_GtOsQSgUm`, audience = the app client ID |
 | API CORS | origin `https://d1uijlrasy0kvf.cloudfront.net`; headers authorization, content-type; methods GET, POST, OPTIONS; max age 600 |
-| API throttling | burst 50, rate 20 |
+| API throttling | default burst 10, rate 5; route `GET /{proxy+}` (loading all the gym's data) burst 5, rate 1; route `POST /{proxy+}` burst 10, rate 5. Emergency switch: set the default to 0 and 0 and every API call stops (and stops costing) until it is set back |
 | App address | `https://d1uijlrasy0kvf.cloudfront.net/app/` (files in the site bucket under `app/`) |
 | Receipt PDFs | `r/<random>.pdf` in the site bucket, sent to members as links; never delete `r/` when uploading the site |
 | Greeting cards | `g/<card>/` pages and `g/<card>.jpg`, `g/<card>-share.jpg` pictures, built with the website from `src/assets/greetings/`; the festival greetings link to them |
 
 These values are also in `app/src/config.ts`.
+
+## Account safety and spending
+
+| Piece | Setting |
+| --- | --- |
+| Root sign-in | MFA on (authenticator app or passkey); no access keys |
+| Budget | `pumping-iron-monthly`, USD 3 a month: emails at 33% actual, 100% actual and 100% forecast |
+| Cost Anomaly Detection | default services monitor, daily email summary |
+| Lambda logs | `/aws/lambda/pumping-iron-desk-api`, kept 1 month |
+| Cognito app client | token revocation on (needed for "sign out every other phone") |
+| S3 | Block Public Access on for both buckets (the site is served only through CloudFront) |
+

@@ -162,7 +162,7 @@ export function StatusPill({ status }: { status: MemberStatus }) {
 export function Avatar({ member, size }: { member: Pick<Member, 'name' | 'photo'>; size?: 'lg' | 'xl' }) {
   return (
     <span class={`avatar${size ? ` avatar--${size}` : ''}`} aria-hidden="true">
-      {member.photo ? <img src={member.photo} alt="" /> : initials(member.name)}
+      {member.photo ? <img src={member.photo} alt="" loading="lazy" decoding="async" /> : initials(member.name)}
     </span>
   );
 }
