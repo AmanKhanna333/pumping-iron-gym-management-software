@@ -23,7 +23,7 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | Cognito settings | No public sign-up, no self-service recovery (the owner resets passwords), no MFA, deletion protection on |
 | Cognito groups | `owner` (1), `desk` (2), `trainer` (3) |
 | S3 bucket (member photos) | `pumping-iron-desk-photos-2026`, private, CORS: GET/PUT from the CloudFront address |
-| DynamoDB table | `pumping-iron-desk`, keys `pk` + `sk` (strings), on-demand, deletion protection, PITR 35 days |
+| DynamoDB table | `pumping-iron-desk`, keys `pk` + `sk` (strings), on-demand with maximum throughput 1000 reads and 100 writes a second (a hard cap on its cost), deletion protection, PITR 35 days |
 | Lambda function | `pumping-iron-desk-api`, Node.js 22.x, arm64, 512 MB, 15 s, handler `index.handler`, code from `api/` (`npm --prefix api run build` makes the zip) |
 | Lambda settings | `TABLE=pumping-iron-desk`, `PHOTOS_BUCKET=pumping-iron-desk-photos-2026`, `USER_POOL_ID=ap-south-1_GtOsQSgUm`, `RECEIPTS_BUCKET=pumping-iron-gym-site`, `SITE_URL=https://d1uijlrasy0kvf.cloudfront.net` (change SITE_URL at the domain step, and also `liveSite` in `src/data/gym.ts` and `LIVE_SITE` in `app/src/lib/cards.ts`: WhatsApp fetches card and site pictures from there), `CALENDARIFIC_KEY=<key from calendarific.com>` (online festival calendar; leave out to use the built-in dates) |
 | Lambda role permission | inline policy `pumping-iron-desk-api-access`: the table; read, write and delete `members/*` in the photos bucket, and list it under `members/`; write and delete `r/*` in the site bucket (receipt PDFs); staff-login admin actions on the user pool |
@@ -32,7 +32,7 @@ Everything below is in the existing AWS account and is named for the gym. All of
 | API routes | `GET /{proxy+}` and `POST /{proxy+}` (JWT authorizer `staff-login`); stage `$default`, auto-deploy. The open `GET /health` route is removed: nothing without a login reaches the function (test health from the Lambda console instead) |
 | API sign-in check | JWT issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_GtOsQSgUm`, audience = the app client ID |
 | API CORS | origin `https://d1uijlrasy0kvf.cloudfront.net`; headers authorization, content-type; methods GET, POST, OPTIONS; max age 600 |
-| API throttling | default burst 10, rate 5; route `GET /{proxy+}` (loading all the gym's data) burst 5, rate 1; route `POST /{proxy+}` burst 10, rate 5. Emergency switch: set the default to 0 and 0 and every API call stops (and stops costing) until it is set back |
+| API throttling | default burst 10, rate 5; route `GET /{proxy+}` (loading all the gym's data) burst 5, rate 1; route `POST /{proxy+}` burst 10, rate 2. Emergency switch: set the default to 0 and 0 and every API call stops (and stops costing) until it is set back |
 | App address | `https://d1uijlrasy0kvf.cloudfront.net/app/` (files in the site bucket under `app/`) |
 | Receipt PDFs | `r/<random>.pdf` in the site bucket, sent to members as links; never delete `r/` when uploading the site |
 | Greeting cards | `g/<card>/` pages and `g/<card>.jpg`, `g/<card>-share.jpg` pictures, built with the website from `src/assets/greetings/`; the festival greetings link to them |
@@ -44,7 +44,7 @@ These values are also in `app/src/config.ts`.
 | Piece | Setting |
 | --- | --- |
 | Root sign-in | MFA on (authenticator app or passkey); no access keys |
-| Budget | `pumping-iron-monthly`, USD 3 a month: emails at 33% actual, 100% actual and 100% forecast |
+| Budget | `pumping-iron-monthly`, USD 3 a month (monthly cost budget template: emails at 85% and 100% actual, 100% forecast) |
 | Cost Anomaly Detection | default services monitor, daily email summary |
 | Lambda logs | `/aws/lambda/pumping-iron-desk-api`, kept 1 month |
 | Cognito app client | token revocation on (needed for "sign out every other phone") |
