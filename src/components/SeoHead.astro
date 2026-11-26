@@ -17,7 +17,7 @@ const s = strings[lang];
 const site = Astro.site ?? new URL(gym.site);
 const abs = (path: string) => new URL(path, site).href;
 const canonical = abs(alternates[lang]);
-// Link pictures come from the address that works today (see gym.liveSite), so previews show before the domain moves.
+// Link pictures come from gym.liveSite, the address WhatsApp fetches them from.
 const live = (path: string) => new URL(path, gym.liveSite).href;
 const ogImage = og?.image ?? live(lang === 'hi' ? '/og-image-hi.png' : '/og-image.png');
 

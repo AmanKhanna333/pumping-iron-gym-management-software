@@ -12,10 +12,10 @@ export const gym = {
   foundedYear: 2025,
   site: 'https://pumpingirongym.com',
   /**
-   * The address that opens the site today. WhatsApp fetches link pictures (greeting cards, the site preview) from here,
-   * so it must work now. At the domain step, change it to the same as `site`.
+   * The address WhatsApp fetches link pictures (greeting cards, the site preview) from. It must work today.
+   * The old CloudFront address, https://d1uijlrasy0kvf.cloudfront.net, still opens the same site.
    */
-  liveSite: 'https://d1uijlrasy0kvf.cloudfront.net',
+  liveSite: 'https://pumpingirongym.com',
 
   /** Shown on the site. */
   phoneDisplay: '8003679008',

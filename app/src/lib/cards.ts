@@ -8,8 +8,8 @@ import { cardsFor, cardImagePath, cardPagePath, cardSharePath, type GreetingCard
 import type { Festival, Lang } from '../data/festivals';
 import type { DB } from '../data/types';
 
-/** Where the website opens today (the same as gym.liveSite in the website's src/data/gym.ts). */
-export const LIVE_SITE = 'https://d1uijlrasy0kvf.cloudfront.net';
+/** Where the website opens (the same as gym.liveSite in the website's src/data/gym.ts). */
+export const LIVE_SITE = 'https://pumpingirongym.com';
 
 const base = () => (DEMO || !/^https?:$/.test(location.protocol) ? LIVE_SITE : location.origin);
 
