@@ -1,15 +1,13 @@
 import { useState } from 'preact/hooks';
 import { db } from '../data/store';
 import { addMember, updateMember, updateEnquiry, type MemberInput } from '../data/actions';
-import { Page, Section, Field, Choice, Check, Avatar, Steps, toast, inputValue } from '../ui/kit';
+import { Page, Section, Field, Choice, Avatar, Steps, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go, back } from '../router';
 import { cleanPhone, validPhone } from '../lib/format';
 import { resizePhoto } from '../lib/photo';
 import type { Batch, Member } from '../data/types';
 
-const GOALS = ['Weight loss', 'Muscle gain', 'Strength', 'General fitness', 'Sports fitness', 'Wedding prep', 'Recovery after injury', 'Seniors fitness'];
-const ID_TYPES = ['Aadhaar', 'PAN', 'Driving licence', 'Voter ID', 'College ID', 'Other'];
 
 export function MemberForm({ id, name, from }: { id?: string; name?: string; from?: string }) {
   const d = db.value!;
@@ -45,16 +43,14 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
   const [tried, setTried] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const set = <K extends keyof MemberInput>(k: K, v: MemberInput[K]) => setF((x) => ({ ...x, [k]: v }));
-  const setHealth = (k: keyof MemberInput['health'], v: string | boolean) => setF((x) => ({ ...x, health: { ...x.health, [k]: v } }));
 
   const phone = cleanPhone(f.phone);
   const duplicate: Member | undefined = phone.length === 10 ? d.members.find((m) => m.phone === phone && m.id !== id) : undefined;
   const errors = {
     name: f.name.trim().length < 2 ? 'Enter the member’s name.' : '',
     phone: !validPhone(f.phone) ? 'Enter a 10-digit mobile number.' : '',
-    consent: !f.consent ? 'Ask the member and tick this before saving.' : '',
   };
-  const ok = !errors.name && !errors.phone && !errors.consent;
+  const ok = !errors.name && !errors.phone;
 
   const save = (e: Event) => {
     e.preventDefault();
@@ -163,91 +159,6 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
               ]}
               onChange={(v) => set('batch', v)}
             />
-          </div>
-          <div class="grid-2">
-            <Field label="Birthday">
-              {(fid) => <input id={fid} class="input" type="date" value={f.dob ?? ''} onInput={(e) => set('dob', inputValue(e) || undefined)} />}
-            </Field>
-            <Field label="Goal">
-              {(fid) => (
-                <select id={fid} class="select" value={f.goal ?? ''} onChange={(e) => set('goal', inputValue(e) || undefined)}>
-                  <option value="">Choose a goal</option>
-                  {GOALS.map((g) => (
-                    <option value={g}>{g}</option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          </div>
-          <Field label="Address">{(fid) => <input id={fid} class="input" value={f.address ?? ''} onInput={(e) => set('address', inputValue(e))} />}</Field>
-          <div class="grid-2">
-            <Field label="Emergency contact name">
-              {(fid) => <input id={fid} class="input" value={f.emergencyName ?? ''} onInput={(e) => set('emergencyName', inputValue(e))} />}
-            </Field>
-            <Field label="Emergency contact phone">
-              {(fid) => (
-                <input id={fid} class="input" type="tel" inputMode="numeric" value={f.emergencyPhone ?? ''} onInput={(e) => set('emergencyPhone', inputValue(e))} />
-              )}
-            </Field>
-          </div>
-          <div class="grid-2">
-            <Field label="ID proof">
-              {(fid) => (
-                <select id={fid} class="select" value={f.idType ?? ''} onChange={(e) => set('idType', inputValue(e) || undefined)}>
-                  <option value="">Not shown</option>
-                  {ID_TYPES.map((t) => (
-                    <option value={t}>{t}</option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <Field label="Last 4 digits of the ID" hint="Don't store the full number; the last 4 are enough to match it.">
-              {(fid, desc) => (
-                <input
-                  id={fid}
-                  class="input"
-                  inputMode="numeric"
-                  maxLength={4}
-                  aria-describedby={desc}
-                  value={f.idNumber ?? ''}
-                  onInput={(e) => set('idNumber', inputValue(e).replace(/\D/g, '').slice(-4))}
-                />
-              )}
-            </Field>
-          </div>
-        </Section>
-
-        <Section title="Health">
-          <p class="small muted">So the trainer knows what to avoid. Ask before the first workout.</p>
-          <Field label="Injuries or pain" hint="For example: knee injury, back pain, recent surgery.">
-            {(fid, desc) => (
-              <input id={fid} aria-describedby={desc} class="input" value={f.health.injuries ?? ''} onInput={(e) => setHealth('injuries', inputValue(e))} />
-            )}
-          </Field>
-          <div class="chips chips--wrap">
-            <Check label="High or low blood pressure" checked={!!f.health.bp} onChange={(v) => setHealth('bp', v)} />
-            <Check label="Diabetes" checked={!!f.health.diabetes} onChange={(v) => setHealth('diabetes', v)} />
-            <Check label="Heart condition" checked={!!f.health.heart} onChange={(v) => setHealth('heart', v)} />
-          </div>
-          <Field label="Anything else">
-            {(fid) => <input id={fid} class="input" value={f.health.other ?? ''} onInput={(e) => setHealth('other', inputValue(e))} />}
-          </Field>
-          <Check label="Doctor's note given (if they have a condition)" checked={!!f.health.doctorNote} onChange={(v) => setHealth('doctorNote', v)} />
-        </Section>
-
-        <Section title="Consent">
-          <div class={`panel panel--pad${tried && errors.consent ? ' tile--alert' : ''}`} style={{ position: 'relative' }}>
-            <Check
-              label={
-                <>
-                  <strong>The member agrees</strong> that {d.settings.gymName} keeps these details to run their membership, and that they can ask for
-                  them to be deleted.
-                </>
-              }
-              checked={f.consent}
-              onChange={(v) => set('consent', v)}
-            />
-            {tried && errors.consent && <p class="field__error">{errors.consent}</p>}
           </div>
         </Section>
 

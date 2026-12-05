@@ -338,8 +338,6 @@ function VisitsTab({ v }: { v: MemberView }) {
 
 function DetailsTab({ v }: { v: MemberView }) {
   const m = v.member;
-  const h = m.health;
-  const conditions = [h.bp && 'Blood pressure', h.diabetes && 'Diabetes', h.heart && 'Heart condition'].filter(Boolean).join(', ');
   return (
     <>
       <Section title="Details">
@@ -348,36 +346,8 @@ function DetailsTab({ v }: { v: MemberView }) {
           <dd>{fmtPhone(m.phone)}</dd>
           <dt>Gender</dt>
           <dd>{m.gender ? m.gender[0]!.toUpperCase() + m.gender.slice(1) : 'Not given'}</dd>
-          <dt>Birthday</dt>
-          <dd>{m.dob ? fmtDate(m.dob) : 'Not given'}</dd>
-          <dt>Address</dt>
-          <dd>{m.address || 'Not given'}</dd>
-          <dt>Emergency contact</dt>
-          <dd>{m.emergencyName ? `${m.emergencyName}${m.emergencyPhone ? `, ${fmtPhone(m.emergencyPhone)}` : ''}` : 'Not given'}</dd>
-          <dt>ID proof</dt>
-          <dd>{m.idType ? `${m.idType}${m.idNumber ? `, ending ${m.idNumber.slice(-4)}` : ''}` : 'Not given'}</dd>
-          <dt>Goal</dt>
-          <dd>{m.goal || 'Not given'}</dd>
           <dt>Batch</dt>
           <dd>{m.batch === 'any' ? 'Any time' : m.batch === 'morning' ? 'Morning' : 'Evening'}</dd>
-        </dl>
-      </Section>
-      <Section title="Health">
-        <dl class="facts panel panel--pad">
-          <dt>Injuries</dt>
-          <dd>{h.injuries || 'None given'}</dd>
-          <dt>Conditions</dt>
-          <dd>{conditions || 'None given'}</dd>
-          {h.other && (
-            <>
-              <dt>Other</dt>
-              <dd>{h.other}</dd>
-            </>
-          )}
-          <dt>Doctor's note</dt>
-          <dd>{h.doctorNote ? 'Given' : 'Not given'}</dd>
-          <dt>Consent</dt>
-          <dd>{m.consentAt ? `Agreed on ${fmtDate(isoDateOf(m.consentAt))}` : <span class="due">Not recorded yet</span>}</dd>
         </dl>
       </Section>
     </>
@@ -481,11 +451,9 @@ export function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void
   const pays = d.payments.filter((p) => p.memberId === m.id);
   const paid = pays.reduce((s, p) => s + p.amount, 0);
   const [step, setStep] = useState<1 | 2>(1);
-  const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const offline = !DEMO && !navigator.onLine;
-  const ready = word.trim().toUpperCase() === 'DELETE';
 
   const remove = async (removePay: boolean) => {
     setBusy(true);
@@ -510,18 +478,15 @@ export function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void
         {step === 1 ? (
           <>
             <p>Are you sure? This can't be undone.</p>
-            <Field label="Type DELETE to confirm">
-              {(id, desc) => <input id={id} aria-describedby={desc} class="input" value={word} onInput={(e) => setWord(inputValue(e))} autocomplete="off" />}
-            </Field>
             {offline && <p class="small due">Deleting needs the internet. Try again when this phone is online.</p>}
             <div class="row">
               <button
                 class="btn btn--danger"
                 type="button"
-                disabled={!ready || offline}
+                disabled={offline}
                 onClick={() => (pays.length ? setStep(2) : void remove(false))}
               >
-                <Icon name="trash" size={18} /> {pays.length ? 'Continue' : 'Yes, delete'}
+                <Icon name="trash" size={18} /> {pays.length ? 'Yes, continue' : 'Yes, delete'}
               </button>
               <button class="btn btn--ghost" type="button" onClick={onClose}>
                 No
