@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { can, viewOf, renewalStage, reminderSent, balanceOf, paidFor, type MemberView } from '../data/derive';
 import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere } from '../data/actions';
@@ -22,6 +22,8 @@ export function MemberProfile({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>('plan');
   const [pausing, setPausing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [more, setMore] = useState(false);
+  const [zoom, setZoom] = useState(false);
   if (!v) return <NotFound />;
   const m = v.member;
 
@@ -53,7 +55,13 @@ export function MemberProfile({ id }: { id: string }) {
       }
     >
       <div class="row" style={{ gap: '16px', alignItems: 'center' }}>
-        <Avatar member={m} size="lg" />
+        {m.photo ? (
+          <button type="button" class="avatar-btn" aria-label={`Show ${m.name}'s photo bigger`} onClick={() => setZoom(true)}>
+            <Avatar member={m} size="lg" />
+          </button>
+        ) : (
+          <Avatar member={m} size="lg" />
+        )}
         <div class="grow stack" style={{ gap: '6px' }}>
           <div class="row">
             <StatusPill status={v.status} />
@@ -87,14 +95,14 @@ export function MemberProfile({ id }: { id: string }) {
           <a class="btn btn--primary" href={href(`/m/${m.id}/plan`)}>
             <Icon name="refresh" size={18} /> {v.memberships.length ? 'Renew' : 'Start a plan'}
           </a>
-          {v.current && v.status !== 'expired' && (
-            <button class="btn" type="button" onClick={() => setPausing(true)}>
-              <Icon name="pause" size={18} /> Pause
-            </button>
-          )}
           <a class="btn" href={href(`/m/${m.id}/pt`)}>
             <Icon name="dumbbell" size={18} /> Personal training
           </a>
+          {v.current && v.status !== 'expired' && (
+            <button class="btn btn--ghost btn--sm" type="button" onClick={() => setMore(true)}>
+              More
+            </button>
+          )}
         </div>
       )}
 
@@ -158,8 +166,43 @@ export function MemberProfile({ id }: { id: string }) {
       </div>
 
       {v.current && <PauseSheet open={pausing} onClose={() => setPausing(false)} v={v} />}
+      <Sheet open={more} title="More" onClose={() => setMore(false)}>
+        <div class="stack">
+          <button
+            class="btn"
+            type="button"
+            onClick={() => {
+              setMore(false);
+              setPausing(true);
+            }}
+          >
+            <Icon name="pause" size={18} /> Pause membership
+          </button>
+          <p class="small muted" style={{ margin: 0 }}>
+            For when the member is away (travel, illness). The end date moves later by the days paused.
+          </p>
+        </div>
+      </Sheet>
+      {zoom && m.photo && <PhotoViewer name={m.name} src={m.photo} onClose={() => setZoom(false)} />}
       {deleting && <DeleteSheet v={v} onClose={() => setDeleting(false)} />}
     </Page>
+  );
+}
+
+/** Full-size photo. Tap anywhere, or press Escape, to close. Owner and staff both see it. */
+function PhotoViewer({ name, src, onClose }: { name: string; src: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <div class="lightbox" role="dialog" aria-modal="true" aria-label={`${name}'s photo`} onClick={onClose}>
+      <img src={src} alt={`${name}`} />
+      <button type="button" class="icon-btn lightbox__close" aria-label="Close photo" onClick={onClose}>
+        <Icon name="x" />
+      </button>
+    </div>
   );
 }
 

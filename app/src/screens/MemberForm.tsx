@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
 import { db } from '../data/store';
 import { addMember, updateMember, updateEnquiry, type MemberInput } from '../data/actions';
-import { Page, Section, Field, Choice, Avatar, Steps, toast, inputValue } from '../ui/kit';
+import { Page, Section, Field, Choice, Avatar, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go, back } from '../router';
-import { cleanPhone, validPhone } from '../lib/format';
+import { usePlanForm, PlanFields, planButtonLabel } from './Payments';
+import { cleanPhone, validPhone, rupees } from '../lib/format';
 import { resizePhoto } from '../lib/photo';
 import type { Batch, Member } from '../data/types';
 
@@ -41,6 +42,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
         },
   );
   const [tried, setTried] = useState(false);
+  const P = usePlanForm();
   const [photoError, setPhotoError] = useState('');
   const set = <K extends keyof MemberInput>(k: K, v: MemberInput[K]) => setF((x) => ({ ...x, [k]: v }));
 
@@ -55,7 +57,9 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
   const save = (e: Event) => {
     e.preventDefault();
     setTried(true);
-    if (!ok) {
+    P.setTried(true);
+    if (!existing && !P.valid) P.setMore(true);
+    if (!ok || (!existing && !P.valid)) {
       document.querySelector<HTMLElement>('[aria-invalid="true"], .field__error')?.scrollIntoView({ block: 'center' });
       return;
     }
@@ -66,8 +70,12 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
     } else {
       const m = addMember(f);
       if (enquiry) updateEnquiry(enquiry.id, { status: 'joined', memberId: m.id }, 'Joined as a member');
-      toast(`${m.name} saved. Now choose their plan and payment.`);
-      go(`/m/${m.id}/plan?new=1`, true);
+      const { payment } = P.commit({ id: m.id, name: m.name, phone: m.phone });
+      if (payment) go(`/receipt/${payment.id}?welcome=1`, true);
+      else {
+        toast(`${m.name} added. ${rupees(P.priced.price)} is due.`);
+        go(`/m/${m.id}`, true);
+      }
     }
   };
 
@@ -85,7 +93,6 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
   return (
     <Page title={existing ? 'Edit details' : 'Add member'} backTo={existing ? `/m/${existing.id}` : '/members'}>
       <form class="form" onSubmit={save} noValidate>
-        {!existing && <Steps current={1} labels={['Member details', 'Plan and payment']} />}
         <Section title="Photo">
           <div class="row" style={{ gap: '16px' }}>
             <Avatar member={{ name: f.name || '?', photo: f.photo }} size="lg" />
@@ -162,9 +169,11 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
           </div>
         </Section>
 
+        {!existing && <PlanFields P={P} />}
+
         <div class="form__actions">
-          <button class="btn btn--primary btn--lg" type="submit">
-            {existing ? 'Save details' : 'Next: plan and payment'}
+          <button class="btn btn--primary btn--lg" type="submit" disabled={!existing && !P.plan}>
+            {existing ? 'Save details' : planButtonLabel(P, false)}
           </button>
           <button class="btn btn--lg btn--ghost" type="button" onClick={() => back(existing ? `/m/${existing.id}` : '/members')}>
             Cancel

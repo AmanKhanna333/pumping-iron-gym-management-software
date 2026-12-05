@@ -3,7 +3,7 @@ import { db, me, DEMO } from '../data/store';
 import { isWaiting, receiptLink } from '../data/cloud';
 import { viewOf, openDues, index, balanceOf, byLength, DUE_SOON_DAYS } from '../data/derive';
 import { startMembership, recordPayment, addPt, priceWithDiscount, type DiscountChoice } from '../data/actions';
-import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, Steps, toast, WaButton, inputValue } from '../ui/kit';
+import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { NotFound } from './MemberProfile';
 import { go, href } from '../router';
@@ -35,19 +35,21 @@ function UpiHint({ mode }: { mode: PayMode }) {
 
 /* ---------- Start or renew a plan ---------- */
 
-export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
+type DiscView = { percent?: number; label: string } | undefined;
+
+/** All the state of choosing a plan and taking the first payment. Used by Renew and by Add member (one page). */
+export function usePlanForm(lastEnd?: string, currentPlanId?: string, currentDiscount?: DiscView) {
   const d = db.value!;
-  const v = viewOf(d, id);
   const plans = byLength(d.plans.filter((p) => p.active));
   const discounts = d.discounts.filter((x) => x.active);
-  const [planId, setPlanId] = useState(v?.current?.planId && plans.some((p) => p.id === v.current!.planId) ? v.current.planId : plans[0]?.id ?? '');
-  // Still running: the new plan follows it. Already ended: the staff choose below, carry on from the day after it
+  const [planId, setPlanId] = useState(currentPlanId && plans.some((p) => p.id === currentPlanId) ? currentPlanId : plans[0]?.id ?? '');
+  // Still running: the new plan follows it. Already ended: the staff choose, carry on from the day after it
   // ended (the member kept coming) or start today (they stayed away).
-  const ended = !!v?.lastEnd && v.lastEnd < today();
-  const carryOn = ended ? addDays(v!.lastEnd!, 1) : undefined;
-  const defaultStart = v?.lastEnd && v.lastEnd >= today() ? addDays(v.lastEnd, 1) : today();
+  const ended = !!lastEnd && lastEnd < today();
+  const carryOn = ended ? addDays(lastEnd!, 1) : undefined;
+  const defaultStart = lastEnd && lastEnd >= today() ? addDays(lastEnd, 1) : today();
   const [start, setStart] = useState(defaultStart);
-  const [disc, setDisc] = useState<string>(v?.current?.discount?.percent ? discounts.find((x) => v.current!.discount!.label.startsWith(x.name))?.id ?? 'none' : 'none');
+  const [disc, setDisc] = useState<string>(currentDiscount?.percent ? discounts.find((x) => currentDiscount.label.startsWith(x.name))?.id ?? 'none' : 'none');
   const [special, setSpecial] = useState('');
   const [reason, setReason] = useState('');
   const [mode, setMode] = useState<PayMode>('cash');
@@ -60,121 +62,132 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   const due = Math.max(0, priced.price - pay);
   const [dueBy, setDueBy] = useState('');
   const [tried, setTried] = useState(false);
-  if (!v) return <NotFound />;
-
+  const [more, setMore] = useState(false);
   const errors = {
     special: disc === 'special' && (!(Number(special) > 0) || !reason.trim()) ? 'Enter the discount in rupees and the reason.' : '',
     amount: pay > priced.price ? `That's more than the plan price (${rupees(priced.price)}).` : '',
     dueBy: due > 0 && dueBy && dueBy < today() ? 'Choose today or a later date.' : '',
   };
+  const valid = !!plan && !errors.special && !errors.amount && !errors.dueBy;
+  /** Start the plan and take the payment. Returns the payment, if any money was taken. */
+  const commit = (member: { id: string; name: string; phone: string }) => {
+    const ms = startMembership({ memberId: member.id, planId: plan!.id, start, discount: choice, dueBy: due > 0 && dueBy ? dueBy : undefined });
+    const p =
+      pay > 0
+        ? recordPayment({
+            memberId: member.id,
+            payerName: member.name,
+            payerPhone: member.phone,
+            for: { kind: 'plan', refId: ms.id, label: `${ms.planName} plan` },
+            amount: pay,
+            mode,
+          })
+        : undefined;
+    return { ms, payment: p };
+  };
+  return {
+    plans, discounts, planId, setPlanId, plan, ended, carryOn, lastEnd, start, setStart, disc, setDisc, special, setSpecial, reason, setReason,
+    mode, setMode, priced, amount, setAmount, pay, due, dueBy, setDueBy, tried, setTried, more, setMore, errors, valid, commit,
+  };
+}
+export type PlanForm = ReturnType<typeof usePlanForm>;
+
+/** The plan part of a form: pick a plan and see the total at once; the rest sits under "More options". */
+export function PlanFields({ P }: { P: PlanForm }) {
+  const { plan, priced, pay, due, errors, tried } = P;
   const quick = [
     { label: 'Full', value: priced.price },
     ...(priced.price >= 1000 ? [{ label: 'Half', value: Math.round(priced.price / 2 / 100) * 100 }] : []),
     { label: 'Pay later', value: 0 },
   ];
-
-  const submit = (e: Event) => {
-    e.preventDefault();
-    setTried(true);
-    if (!plan || errors.special || errors.amount || errors.dueBy) return;
-    const ms = startMembership({ memberId: id, planId: plan.id, start, discount: choice, dueBy: due > 0 && dueBy ? dueBy : undefined });
-    if (pay > 0) {
-      const p = recordPayment({
-        memberId: id,
-        payerName: v.member.name,
-        payerPhone: v.member.phone,
-        for: { kind: 'plan', refId: ms.id, label: `${ms.planName} plan` },
-        amount: pay,
-        mode,
-      });
-      go(`/receipt/${p.id}${isNew ? '?welcome=1' : ''}`, true);
-    } else {
-      toast(`${plan.name} plan started. ${rupees(priced.price)} is due${dueBy ? ` by ${fmtDate(dueBy)}` : ''}.`);
-      go(`/m/${id}`, true);
-    }
-  };
-
   return (
-    <Page title={isNew ? 'Choose a plan' : v.memberships.length ? 'Renew plan' : 'Start a plan'} sub={v.member.name} backTo={`/m/${id}`}>
-      <form class="form" onSubmit={submit} noValidate>
-        {isNew && <Steps current={2} labels={['Member details', 'Plan and payment']} />}
-        <Section title="Plan">
-          <div class="tiles" role="radiogroup" aria-label="Plan">
-            {plans.map((p) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={p.id === planId}
-                class="tile"
-                style={{
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  borderColor: p.id === planId ? 'var(--yellow)' : undefined,
-                  boxShadow: p.id === planId ? 'inset 0 0 0 1px var(--yellow)' : undefined,
-                }}
-                onClick={() => setPlanId(p.id)}
-              >
-                <span class="tile__label">{p.name}</span>
-                <span class="tile__value tile__value--money">{rupees(p.price)}</span>
-                <span class="tile__foot">{p.months === 1 ? '1 month' : `${p.months} months`}</span>
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        <Section title="Dates">
-          {ended && (
-            <Choice
-              label={`Their plan ended ${fmtDate(v!.lastEnd!)}. Did they keep coming?`}
-              value={start === carryOn ? 'carry' : start === today() ? 'today' : ''}
-              options={[
-                { value: 'carry', label: `Yes, carry on from ${fmtDate(carryOn!)}` },
-                { value: 'today', label: `No, start today (${fmtDate(today())})` },
-              ]}
-              onChange={(c) => setStart(c === 'carry' ? carryOn! : today())}
-            />
-          )}
-          <div class="grid-2">
-            <div class="stack">
-              <Field label="Starts on" hint={v?.lastEnd && v.lastEnd >= today() ? `Their current plan ends ${fmtDate(v.lastEnd)}, so this starts the day after.` : undefined}>
-                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={start} onInput={(e) => setStart(inputValue(e))} />}
-              </Field>
-            </div>
-            <div class="field">
-              <span class="field__label">Ends on</span>
-              <p class="num" style={{ fontSize: '1.5rem', paddingTop: '6px' }}>
-                {plan ? fmtDate(planEnd(start, plan.months)) : ''}
-              </p>
-            </div>
-          </div>
-        </Section>
-
-        <Section title="Discount">
+    <>
+      <Section title="Plan">
+        <div class="tiles" role="radiogroup" aria-label="Plan">
+          {P.plans.map((p) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={p.id === P.planId}
+              class="tile"
+              style={{
+                cursor: 'pointer',
+                textAlign: 'left',
+                borderColor: p.id === P.planId ? 'var(--yellow)' : undefined,
+                boxShadow: p.id === P.planId ? 'inset 0 0 0 1px var(--yellow)' : undefined,
+              }}
+              onClick={() => P.setPlanId(p.id)}
+            >
+              <span class="tile__label">{p.name}</span>
+              <span class="tile__value tile__value--money">{rupees(p.price)}</span>
+              <span class="tile__foot">{p.months === 1 ? '1 month' : `${p.months} months`}</span>
+            </button>
+          ))}
+        </div>
+        {P.ended && (
           <Choice
-            label="Discount"
-            hideLabel
-            value={disc}
+            label={`Their plan ended ${fmtDate(P.lastEnd!)}. Did they keep coming?`}
+            value={P.start === P.carryOn ? 'carry' : P.start === today() ? 'today' : ''}
             options={[
-              { value: 'none', label: 'No discount' },
-              ...discounts.map((x) => ({ value: x.id, label: `${x.name} ${x.percent}%` })),
-              { value: 'special', label: 'Special' },
+              { value: 'carry', label: `Yes, carry on from ${fmtDate(P.carryOn!)}` },
+              { value: 'today', label: `No, start today (${fmtDate(today())})` },
             ]}
-            onChange={(x) => setDisc(x)}
+            onChange={(c) => P.setStart(c === 'carry' ? P.carryOn! : today())}
           />
-          {disc === 'special' && (
-            <div class="grid-2">
-              <Field label="Discount (₹)" error={tried ? errors.special : ''}>
-                {(fid) => <input id={fid} class="input" inputMode="numeric" value={special} onInput={(e) => setSpecial(inputValue(e).replace(/\D/g, ''))} />}
-              </Field>
-              <Field label="Reason" hint="The owner sees who gave it and why.">
-                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={reason} onInput={(e) => setReason(inputValue(e))} />}
-              </Field>
-            </div>
-          )}
-        </Section>
+        )}
+        <Choice label="Paid by" value={P.mode} options={MODES} onChange={P.setMode} />
+        {pay > 0 && <UpiHint mode={P.mode} />}
+        {plan && (
+          <p class="plansum" aria-live="polite">
+            <strong>{plan.name}</strong>, {fmtDate(P.start)} to {fmtDate(planEnd(P.start, plan.months))}.{' '}
+            <span class="num">{rupees(priced.price)}</span>
+            {priced.discount ? ` (${priced.discount.label} taken off)` : ''}
+            {due > 0 ? <span class="due"> · {rupees(due)} still due</span> : ''}
+          </p>
+        )}
+        <button type="button" class="btn btn--ghost btn--sm" aria-expanded={P.more} onClick={() => P.setMore(!P.more)}>
+          {P.more ? 'Hide options' : 'More options: discount, part payment, dates'}
+        </button>
+      </Section>
 
-        <Section title="Payment now">
-          <div class="grid-2">
+      {P.more && (
+        <>
+          <Section title="Discount">
+            <Choice
+              label="Discount"
+              hideLabel
+              value={P.disc}
+              options={[
+                { value: 'none', label: 'No discount' },
+                ...P.discounts.map((x) => ({ value: x.id, label: `${x.name} ${x.percent}%` })),
+                { value: 'special', label: 'Special (₹ off)' },
+              ]}
+              onChange={(x) => P.setDisc(x)}
+            />
+            {P.disc === 'special' && (
+              <div class="grid-2">
+                <Field label="Discount (₹)" error={tried ? errors.special : ''}>
+                  {(fid) => <input id={fid} class="input" inputMode="numeric" value={P.special} onInput={(e) => P.setSpecial(inputValue(e).replace(/\D/g, ''))} />}
+                </Field>
+                <Field label="Reason" hint="For example: friend. The owner sees who gave it and why.">
+                  {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={P.reason} onInput={(e) => P.setReason(inputValue(e))} />}
+                </Field>
+              </div>
+            )}
+          </Section>
+
+          <Section title="Dates and part payment">
+            <div class="grid-2">
+              <Field label="Starts on" hint={P.lastEnd && P.lastEnd >= today() ? `Their current plan ends ${fmtDate(P.lastEnd)}, so this starts the day after.` : undefined}>
+                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={P.start} onInput={(e) => P.setStart(inputValue(e))} />}
+              </Field>
+              <div class="field">
+                <span class="field__label">Ends on</span>
+                <p class="num" style={{ fontSize: '1.5rem', paddingTop: '6px' }}>
+                  {plan ? fmtDate(planEnd(P.start, plan.months)) : ''}
+                </p>
+              </div>
+            </div>
             <Field label="Amount paid now (₹)" error={tried ? errors.amount : ''}>
               {(fid, desc) => (
                 <input
@@ -182,56 +195,66 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
                   aria-describedby={desc}
                   class="input input--big"
                   inputMode="numeric"
-                  value={amount ?? String(priced.price)}
-                  onInput={(e) => setAmount(inputValue(e).replace(/\D/g, ''))}
+                  value={P.amount ?? String(priced.price)}
+                  onInput={(e) => P.setAmount(inputValue(e).replace(/\D/g, ''))}
                 />
               )}
             </Field>
-            <Choice label="Paid by" value={mode} options={MODES} onChange={setMode} />
-          </div>
-          <div class="chips" role="group" aria-label="Quick amounts">
-            {quick.map((q) => (
-              <button type="button" class="chip" aria-pressed={pay === q.value} onClick={() => setAmount(String(q.value))}>
-                {q.label} {q.value > 0 && <span class="num">{rupees(q.value)}</span>}
-              </button>
-            ))}
-          </div>
-          {pay > 0 && <UpiHint mode={mode} />}
-
-          <div class="paysum" aria-live="polite">
-            <div class="paysum__cell">
-              <span class="paysum__label">Plan price</span>
-              <span class="paysum__value num">{rupees(priced.price)}</span>
-              {priced.discount && (
-                <span class="paysum__note">
-                  {rupees(plan!.price)} − {priced.discount.label}
-                </span>
-              )}
+            <div class="chips" role="group" aria-label="Quick amounts">
+              {quick.map((q) => (
+                <button type="button" class="chip" aria-pressed={pay === q.value} onClick={() => P.setAmount(String(q.value))}>
+                  {q.label} {q.value > 0 && <span class="num">{rupees(q.value)}</span>}
+                </button>
+              ))}
             </div>
-            <div class="paysum__cell">
-              <span class="paysum__label">Paid now</span>
-              <span class="paysum__value num">{rupees(pay)}</span>
-            </div>
-            <div class={`paysum__cell${due > 0 ? ' paysum__cell--due' : ' paysum__cell--clear'}`}>
-              <span class="paysum__label">{due > 0 ? 'Still due' : 'Balance'}</span>
-              <span class="paysum__value num">{due > 0 ? rupees(due) : 'Paid in full'}</span>
-            </div>
-          </div>
+            {due > 0 && (
+              <Field
+                label="Pay the rest by (optional)"
+                error={tried ? errors.dueBy : ''}
+                hint={`The ${rupees(due)} shows in Dues, and in the bell from ${DUE_SOON_DAYS} days before this date.`}
+              >
+                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" min={today()} value={P.dueBy} onInput={(e) => P.setDueBy(inputValue(e))} />}
+              </Field>
+            )}
+          </Section>
+        </>
+      )}
+    </>
+  );
+}
 
-          {due > 0 && (
-            <Field
-              label="Pay the rest by (optional)"
-              error={tried ? errors.dueBy : ''}
-              hint={`The ${rupees(due)} shows in Dues, and in the bell from ${DUE_SOON_DAYS} days before this date.`}
-            >
-              {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" min={today()} value={dueBy} onInput={(e) => setDueBy(inputValue(e))} />}
-            </Field>
-          )}
-        </Section>
+export function planButtonLabel(P: PlanForm, renew: boolean) {
+  return P.pay > 0 ? `${renew ? 'Renew' : 'Save member'} and collect ${rupees(P.pay)}` : `${renew ? 'Renew' : 'Save member'}, pay later`;
+}
 
+export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
+  const d = db.value!;
+  const v = viewOf(d, id);
+  const P = usePlanForm(v?.lastEnd, v?.current?.planId, v?.current?.discount);
+  if (!v) return <NotFound />;
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    P.setTried(true);
+    if (!P.valid) {
+      P.setMore(true);
+      return;
+    }
+    const { payment } = P.commit({ id, name: v.member.name, phone: v.member.phone });
+    if (payment) go(`/receipt/${payment.id}${isNew ? '?welcome=1' : ''}`, true);
+    else {
+      toast(`${P.plan!.name} plan started. ${rupees(P.priced.price)} is due${P.dueBy ? ` by ${fmtDate(P.dueBy)}` : ''}.`);
+      go(`/m/${id}`, true);
+    }
+  };
+
+  return (
+    <Page title={v.memberships.length ? 'Renew plan' : 'Start a plan'} sub={v.member.name} backTo={`/m/${id}`}>
+      <form class="form" onSubmit={submit} noValidate>
+        <PlanFields P={P} />
         <div class="form__actions">
-          <button class="btn btn--primary btn--lg" type="submit" disabled={!plan}>
-            {pay > 0 ? `Start plan and take ${rupees(pay)}` : 'Start plan, pay later'}
+          <button class="btn btn--primary btn--lg" type="submit" disabled={!P.plan}>
+            {planButtonLabel(P, v.memberships.length > 0)}
           </button>
         </div>
       </form>
