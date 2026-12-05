@@ -47,7 +47,7 @@ export const allowed = (role: Role | undefined, item: { need?: 'money' | 'owner'
 const isCurrent = (to: string) => {
   const p = path.value.split('?')[0]!;
   if (to === '/') return p === '/';
-  if (to === '/members') return p.startsWith('/members') || p.startsWith('/m/');
+  if (to === '/members') return (p.startsWith('/members') && p !== '/members/new') || p.startsWith('/m/');
   if (to === '/enquiries') return p.startsWith('/enquiries') || p.startsWith('/e/');
   return p.startsWith(to);
 };
@@ -73,7 +73,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
     if (waiting.value > 0) return setConfirmLeave(true);
     void leave();
   };
-  const dockMain = ['/', '/members', '/checkin', '/enquiries'];
+  const dockMain = ['/', '/members', '/enquiries'];
   const moreItems = items.filter((n) => !dockMain.includes(n.to));
   const dockItem = (to: string) => items.find((n) => n.to === to)!;
 
@@ -131,11 +131,11 @@ export function Shell({ children }: { children: ComponentChildren }) {
             </a>
           );
         })}
-        <a class="dock__checkin" href={href('/checkin')} aria-current={isCurrent('/checkin') ? 'page' : undefined}>
+        <a class="dock__checkin" href={href('/members/new')} aria-current={isCurrent('/members/new') ? 'page' : undefined}>
           <span class="dock__well">
-            <Icon name="door" />
+            <Icon name="plus" size={26} />
           </span>
-          Check-in
+          Add member
         </a>
         <a href={href('/enquiries')} aria-current={isCurrent('/enquiries') ? 'page' : undefined}>
           <Icon name="chat" />
