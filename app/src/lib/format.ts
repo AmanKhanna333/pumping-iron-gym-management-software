@@ -11,6 +11,7 @@ export const cleanPhone = (s: string): string => {
 export const validPhone = (s: string): boolean => /^[6-9]\d{9}$/.test(cleanPhone(s));
 export const fmtPhone = (s: string): string => {
   const d = cleanPhone(s);
+  if (!d) return 'No number yet';
   return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : s;
 };
 

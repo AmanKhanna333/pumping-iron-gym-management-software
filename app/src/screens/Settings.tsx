@@ -472,6 +472,7 @@ function DataSettings() {
   const [rows, setRows] = useState<(ImportRow & { problem?: string; update?: boolean })[] | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [update, setUpdate] = useState(false);
+  const [noPhone, setNoPhone] = useState(false);
 
   const read = (csv: string) => {
     const table = parseCsv(csv);
@@ -513,9 +514,10 @@ function DataSettings() {
           batch,
         };
         if (row.name.trim().length < 2) row.problem = 'No name';
-        else if (seenHere.has(phone)) row.problem = 'Same phone number twice in this list';
-        else if (!validPhone(phone)) row.problem = 'Phone is not 10 digits';
-        else if (existing.has(phone)) {
+        else if (phone && seenHere.has(phone)) row.problem = 'Same phone number twice in this list';
+        else if (!phone && !noPhone) row.problem = 'No phone number (tick the box above to add these)';
+        else if (phone && !validPhone(phone)) row.problem = 'Phone is not 10 digits';
+        else if (phone && existing.has(phone)) {
           const em = d.members.find((x) => x.phone === phone);
           if (!update) row.problem = 'Already a member';
           else if (!em || !canUpdateImported(d, em.id)) row.problem = 'Already a member, has other activity (not changed)';
@@ -567,6 +569,19 @@ function DataSettings() {
           />
           <span class="small">
             Also correct members I imported earlier (matched by phone number): their plan, start and end dates and amount paid. Members whose plan or payments were changed in the app since are left alone.
+          </span>
+        </label>
+        <label class="row" style={{ gap: '8px', alignItems: 'flex-start' }}>
+          <input
+            type="checkbox"
+            checked={noPhone}
+            onChange={(e) => {
+              setNoPhone((e.currentTarget as HTMLInputElement).checked);
+              setRows(null);
+            }}
+          />
+          <span class="small">
+            Also add members who have no phone number yet. Add the number later by editing the member; until then WhatsApp and calling don't work for them, and the app can't warn about a duplicate.
           </span>
         </label>
         <div class="row">
