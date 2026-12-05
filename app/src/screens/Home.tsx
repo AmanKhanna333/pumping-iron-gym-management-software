@@ -79,10 +79,10 @@ export function Home() {
       )}
 
       <div class="row">
-        <a class="btn btn--primary btn--lg" href={href('/checkin')}>
+        <a class="btn btn--lg" href={href('/checkin')}>
           <Icon name="door" /> Check in
         </a>
-        <a class="btn btn--lg" href={href('/members/new')}>
+        <a class="btn btn--primary btn--lg" href={href('/members/new')}>
           <Icon name="plus" /> Add member
         </a>
         {money && (

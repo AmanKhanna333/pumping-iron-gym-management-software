@@ -92,7 +92,7 @@ export function usePlanForm(lastEnd?: string, currentPlanId?: string, currentDis
 }
 export type PlanForm = ReturnType<typeof usePlanForm>;
 
-/** The plan part of a form: pick a plan and see the total at once; the rest sits under "More options". */
+/** The plan part of a form: plan, dates, discount and the first payment, all on the page. */
 export function PlanFields({ P }: { P: PlanForm }) {
   const { plan, priced, pay, due, errors, tried } = P;
   const quick = [
@@ -124,6 +124,9 @@ export function PlanFields({ P }: { P: PlanForm }) {
             </button>
           ))}
         </div>
+      </Section>
+
+      <Section title="Dates">
         {P.ended && (
           <Choice
             label={`Their plan ended ${fmtDate(P.lastEnd!)}. Did they keep coming?`}
@@ -135,96 +138,104 @@ export function PlanFields({ P }: { P: PlanForm }) {
             onChange={(c) => P.setStart(c === 'carry' ? P.carryOn! : today())}
           />
         )}
-        <Choice label="Paid by" value={P.mode} options={MODES} onChange={P.setMode} />
-        {pay > 0 && <UpiHint mode={P.mode} />}
-        {plan && (
-          <p class="plansum" aria-live="polite">
-            <strong>{plan.name}</strong>, {fmtDate(P.start)} to {fmtDate(planEnd(P.start, plan.months))}.{' '}
-            <span class="num">{rupees(priced.price)}</span>
-            {priced.discount ? ` (${priced.discount.label} taken off)` : ''}
-            {due > 0 ? <span class="due"> · {rupees(due)} still due</span> : ''}
-          </p>
-        )}
-        <button type="button" class="btn btn--ghost btn--sm" aria-expanded={P.more} onClick={() => P.setMore(!P.more)}>
-          {P.more ? 'Hide options' : 'More options: discount, part payment, dates'}
-        </button>
+        <div class="grid-2">
+          <Field label="Starts on" hint={P.lastEnd && P.lastEnd >= today() ? `Their current plan ends ${fmtDate(P.lastEnd)}, so this starts the day after.` : undefined}>
+            {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={P.start} onInput={(e) => P.setStart(inputValue(e))} />}
+          </Field>
+          <div class="field">
+            <span class="field__label">Ends on</span>
+            <p class="num" style={{ fontSize: '1.5rem', paddingTop: '6px' }}>
+              {plan ? fmtDate(planEnd(P.start, plan.months)) : ''}
+            </p>
+          </div>
+        </div>
       </Section>
 
-      {P.more && (
-        <>
-          <Section title="Discount">
-            <Choice
-              label="Discount"
-              hideLabel
-              value={P.disc}
-              options={[
-                { value: 'none', label: 'No discount' },
-                ...P.discounts.map((x) => ({ value: x.id, label: `${x.name} ${x.percent}%` })),
-                { value: 'special', label: 'Special (₹ off)' },
-              ]}
-              onChange={(x) => P.setDisc(x)}
-            />
-            {P.disc === 'special' && (
-              <div class="grid-2">
-                <Field label="Discount (₹)" error={tried ? errors.special : ''}>
-                  {(fid) => <input id={fid} class="input" inputMode="numeric" value={P.special} onInput={(e) => P.setSpecial(inputValue(e).replace(/\D/g, ''))} />}
-                </Field>
-                <Field label="Reason" hint="For example: friend. The owner sees who gave it and why.">
-                  {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={P.reason} onInput={(e) => P.setReason(inputValue(e))} />}
-                </Field>
-              </div>
-            )}
-          </Section>
-
-          <Section title="Dates and part payment">
-            <div class="grid-2">
-              <Field label="Starts on" hint={P.lastEnd && P.lastEnd >= today() ? `Their current plan ends ${fmtDate(P.lastEnd)}, so this starts the day after.` : undefined}>
-                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={P.start} onInput={(e) => P.setStart(inputValue(e))} />}
-              </Field>
-              <div class="field">
-                <span class="field__label">Ends on</span>
-                <p class="num" style={{ fontSize: '1.5rem', paddingTop: '6px' }}>
-                  {plan ? fmtDate(planEnd(P.start, plan.months)) : ''}
-                </p>
-              </div>
-            </div>
-            <Field label="Amount paid now (₹)" error={tried ? errors.amount : ''}>
-              {(fid, desc) => (
-                <input
-                  id={fid}
-                  aria-describedby={desc}
-                  class="input input--big"
-                  inputMode="numeric"
-                  value={P.amount ?? String(priced.price)}
-                  onInput={(e) => P.setAmount(inputValue(e).replace(/\D/g, ''))}
-                />
-              )}
+      <Section title="Discount">
+        <Choice
+          label="Discount"
+          hideLabel
+          value={P.disc}
+          options={[
+            { value: 'none', label: 'No discount' },
+            ...P.discounts.map((x) => ({ value: x.id, label: `${x.name} ${x.percent}%` })),
+            { value: 'special', label: 'Special (₹ off)' },
+          ]}
+          onChange={(x) => P.setDisc(x)}
+        />
+        {P.disc === 'special' && (
+          <div class="grid-2">
+            <Field label="Discount (₹)" error={tried ? errors.special : ''}>
+              {(fid) => <input id={fid} class="input" inputMode="numeric" value={P.special} onInput={(e) => P.setSpecial(inputValue(e).replace(/\D/g, ''))} />}
             </Field>
-            <div class="chips" role="group" aria-label="Quick amounts">
-              {quick.map((q) => (
-                <button type="button" class="chip" aria-pressed={pay === q.value} onClick={() => P.setAmount(String(q.value))}>
-                  {q.label} {q.value > 0 && <span class="num">{rupees(q.value)}</span>}
-                </button>
-              ))}
-            </div>
-            {due > 0 && (
-              <Field
-                label="Pay the rest by (optional)"
-                error={tried ? errors.dueBy : ''}
-                hint={`The ${rupees(due)} shows in Dues, and in the bell from ${DUE_SOON_DAYS} days before this date.`}
-              >
-                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" min={today()} value={P.dueBy} onInput={(e) => P.setDueBy(inputValue(e))} />}
-              </Field>
+            <Field label="Reason" hint="For example: friend. The owner sees who gave it and why.">
+              {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={P.reason} onInput={(e) => P.setReason(inputValue(e))} />}
+            </Field>
+          </div>
+        )}
+      </Section>
+
+      <Section title="Payment now">
+        <div class="grid-2">
+          <Field label="Amount paid now (₹)" error={tried ? errors.amount : ''}>
+            {(fid, desc) => (
+              <input
+                id={fid}
+                aria-describedby={desc}
+                class="input input--big"
+                inputMode="numeric"
+                value={P.amount ?? String(priced.price)}
+                onInput={(e) => P.setAmount(inputValue(e).replace(/\D/g, ''))}
+              />
             )}
-          </Section>
-        </>
-      )}
+          </Field>
+          <Choice label="Paid by" value={P.mode} options={MODES} onChange={P.setMode} />
+        </div>
+        <div class="chips" role="group" aria-label="Quick amounts">
+          {quick.map((q) => (
+            <button type="button" class="chip" aria-pressed={pay === q.value} onClick={() => P.setAmount(String(q.value))}>
+              {q.label} {q.value > 0 && <span class="num">{rupees(q.value)}</span>}
+            </button>
+          ))}
+        </div>
+        {pay > 0 && <UpiHint mode={P.mode} />}
+
+        <div class="paysum" aria-live="polite">
+          <div class="paysum__cell">
+            <span class="paysum__label">Plan price</span>
+            <span class="paysum__value num">{rupees(priced.price)}</span>
+            {priced.discount && (
+              <span class="paysum__note">
+                {rupees(plan!.price)} − {priced.discount.label}
+              </span>
+            )}
+          </div>
+          <div class="paysum__cell">
+            <span class="paysum__label">Paid now</span>
+            <span class="paysum__value num">{rupees(pay)}</span>
+          </div>
+          <div class={`paysum__cell${due > 0 ? ' paysum__cell--due' : ' paysum__cell--clear'}`}>
+            <span class="paysum__label">{due > 0 ? 'Still due' : 'Balance'}</span>
+            <span class="paysum__value num">{due > 0 ? rupees(due) : 'Paid in full'}</span>
+          </div>
+        </div>
+
+        {due > 0 && (
+          <Field
+            label="Pay the rest by (optional)"
+            error={tried ? errors.dueBy : ''}
+            hint={`The ${rupees(due)} shows in Dues, and in the bell from ${DUE_SOON_DAYS} days before this date.`}
+          >
+            {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" min={today()} value={P.dueBy} onInput={(e) => P.setDueBy(inputValue(e))} />}
+          </Field>
+        )}
+      </Section>
     </>
   );
 }
 
 export function planButtonLabel(P: PlanForm, renew: boolean) {
-  return P.pay > 0 ? `${renew ? 'Renew' : 'Save member'} and collect ${rupees(P.pay)}` : `${renew ? 'Renew' : 'Save member'}, pay later`;
+  return P.pay > 0 ? `${renew ? 'Renew' : 'Add member'} and collect ${rupees(P.pay)}` : `${renew ? 'Renew' : 'Add member'}, pay later`;
 }
 
 export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
@@ -236,10 +247,7 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   const submit = (e: Event) => {
     e.preventDefault();
     P.setTried(true);
-    if (!P.valid) {
-      P.setMore(true);
-      return;
-    }
+    if (!P.valid) return;
     const { payment } = P.commit({ id, name: v.member.name, phone: v.member.phone });
     if (payment) go(`/receipt/${payment.id}${isNew ? '?welcome=1' : ''}`, true);
     else {

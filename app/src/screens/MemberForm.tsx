@@ -58,7 +58,6 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
     e.preventDefault();
     setTried(true);
     P.setTried(true);
-    if (!existing && !P.valid) P.setMore(true);
     if (!ok || (!existing && !P.valid)) {
       document.querySelector<HTMLElement>('[aria-invalid="true"], .field__error')?.scrollIntoView({ block: 'center' });
       return;
@@ -147,7 +146,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
           </div>
           <div class="grid-2">
             <Choice
-              label="Gender"
+              label="Gender (optional)"
               value={f.gender ?? ('' as never)}
               options={[
                 { value: 'male', label: 'Man' },
@@ -157,7 +156,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
               onChange={(v) => set('gender', v as Member['gender'])}
             />
             <Choice<Batch>
-              label="Usually comes"
+              label="Usually comes (optional)"
               value={f.batch}
               options={[
                 { value: 'morning', label: 'Morning' },

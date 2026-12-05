@@ -7,6 +7,7 @@ import { path, href } from '../router';
 import { Icon } from './Icon';
 import { Sheet, Toast, topbarEnd } from './kit';
 import { NoticeBell, NoticeSheet } from './Notices';
+import { theme, toggleTheme } from '../lib/theme';
 import { InstallItem } from './Install';
 import { PasswordSheet } from './PasswordSheet';
 import { today } from '../lib/dates';
@@ -53,7 +54,12 @@ const isCurrent = (to: string) => {
 
 const ROLE: Record<Role, string> = { owner: 'Owner', desk: 'Front desk', trainer: 'Trainer' };
 
-topbarEnd.value = <NoticeBell />;
+topbarEnd.value = (
+  <>
+    <ThemeButton />
+    <NoticeBell />
+  </>
+);
 
 export function Shell({ children }: { children: ComponentChildren }) {
   const role = me.value?.role;
@@ -234,5 +240,15 @@ function SyncNote() {
     <span class="small muted" role="status">
       {s === 'saving' ? 'Saving…' : n ? `${changesText(n)} waiting to be saved` : 'All changes saved'}
     </span>
+  );
+}
+
+/** Dark / light switch. Remembered on this phone. */
+function ThemeButton() {
+  const light = theme.value === 'light';
+  return (
+    <button class="icon-btn" type="button" onClick={toggleTheme} aria-label={light ? 'Switch to dark theme' : 'Switch to light theme'}>
+      <Icon name={light ? 'moon' : 'sun'} />
+    </button>
   );
 }

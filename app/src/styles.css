@@ -1819,3 +1819,39 @@ a.tile:hover {
 }
 
 .plansum { margin: 4px 0 0; padding: 12px 14px; border: 1px solid var(--line, #333); border-radius: 12px; font-size: 1.05rem; line-height: 1.5; }
+
+/* ---------- Light theme (the dark theme above is the default) ---------- */
+:root[data-theme='light'] {
+  --black: #f6f2ea;
+  --panel: #ffffff;
+  --raised: #fbf8f2;
+  --well: #efe9dd;
+  --line: #ddd5c6;
+  --line-2: #c9bfad;
+  --ink: #1b1813;
+  --ink-2: #44403a;
+  --ink-3: #6b665d;
+  --yellow: #f5b700;
+  --yellow-2: #e0a600;
+  --good: #1f8a54;
+  --soon: #b25e00;
+  --bad: #c2352a;
+  --paused: #2d62b8;
+  --link: #2d62b8;
+  --hazard: repeating-linear-gradient(-45deg, var(--yellow) 0 6px, #1b1813 6px 12px);
+  color-scheme: light;
+}
+:root[data-theme='light'] .topbar { background: rgba(246, 242, 234, 0.94); }
+:root[data-theme='light'] .input,
+:root[data-theme='light'] select,
+:root[data-theme='light'] textarea { background: #fff; color: var(--ink); }
+:root[data-theme='light'] .tile,
+:root[data-theme='light'] .item,
+:root[data-theme='light'] .paysum { background: var(--panel); }
+:root[data-theme='light'] .chip { background: #fff; color: var(--ink); }
+:root[data-theme='light'] .chip[aria-pressed='true'],
+:root[data-theme='light'] .chip[aria-checked='true'] { background: var(--ink); color: #fff; }
+:root[data-theme='light'] .btn { background: #fff; color: var(--ink); border-color: var(--line-2); }
+:root[data-theme='light'] .btn--primary { background: var(--yellow); border-color: var(--yellow); color: #111; }
+:root[data-theme='light'] .btn--ghost { background: transparent; }
+:root[data-theme='light'] .btn--danger { background: #c2352a; border-color: #c2352a; color: #fff; }

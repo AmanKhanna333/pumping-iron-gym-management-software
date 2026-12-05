@@ -10,6 +10,9 @@ import './styles.css';
 import './lib/install';
 import { App } from './app';
 import { DEMO, loadDb } from './data/store';
+import { initTheme } from './lib/theme';
+
+initTheme();
 
 if (DEMO) void loadDb();
 else void import('./data/cloud').then((c) => c.startCloud());
