@@ -533,3 +533,18 @@ export function updateImportedMembers(rows: ImportRow[]): number {
     return n;
   });
 }
+
+/** Puts ready-made photos (small JPEG data links) on members; they upload with the next save. */
+export function setMemberPhotos(items: { id: string; photo: string }[]): number {
+  return commit((d) => {
+    let n = 0;
+    for (const it of items) {
+      const m = d.members.find((x) => x.id === it.id);
+      if (!m) continue;
+      m.photo = it.photo;
+      delete m.photoKey;
+      n++;
+    }
+    return n;
+  });
+}

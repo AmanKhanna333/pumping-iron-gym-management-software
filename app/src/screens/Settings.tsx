@@ -3,12 +3,13 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, updateImportedMembers, canUpdateImported, removeDeletedPayments, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPayments, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
 import { cleanPhone, fmtPhone, rupees, uid, validPhone, plural } from '../lib/format';
 import { parseCsv } from '../lib/csv';
+import { resizePhoto } from '../lib/photo';
 import { parseLooseDate } from '../lib/dates';
 import type { Batch, Plan, Discount, Staff, Role, Settings as S, TemplateKey } from '../data/types';
 
@@ -615,6 +616,8 @@ function DataSettings() {
         )}
       </Section>
 
+      <PhotoImport />
+
       {!DEMO && <History />}
       {d.sample && (
         <Section title="Demo data">
@@ -783,6 +786,140 @@ function DeletedPayments() {
           );
         })}
       </div>
+    </Section>
+  );
+}
+
+/* ---------- Import member photos ---------- */
+
+type PhotoMatch = { file: File; member?: { id: string; name: string; hasPhoto: boolean }; why?: string };
+
+const normName = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[’'`.]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Pick a folder of photos named after the members (name, or name + mobile number when two members share a name). */
+function PhotoImport() {
+  const d = db.value!;
+  const [matches, setMatches] = useState<PhotoMatch[] | null>(null);
+  const [replace, setReplace] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(0);
+
+  const check = (files: File[]) => {
+    const byPhone = new Map(d.members.map((m) => [m.phone, m]));
+    const byName = new Map<string, typeof d.members>();
+    for (const m of d.members) {
+      const k = normName(m.name);
+      byName.set(k, [...(byName.get(k) ?? []), m]);
+    }
+    const out: PhotoMatch[] = files
+      .filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name))
+      .map((file) => {
+        const stem = file.name.replace(/\.[^.]+$/, '').trim();
+        const ph = /(?:^|\s)([6-9]\d{9})$/.exec(stem)?.[1];
+        let m = ph ? byPhone.get(ph) : undefined;
+        if (!m) {
+          if (ph) return { file, why: 'No member with this number yet' };
+          const list = byName.get(normName(stem)) ?? [];
+          if (list.length === 1) m = list[0];
+          else if (list.length > 1) return { file, why: 'Two members share this name' };
+          else return { file, why: 'No member with this name yet' };
+        }
+        return { file, member: { id: m.id, name: m.name, hasPhoto: !!m.photo } };
+      });
+    setMatches(out);
+  };
+
+  const ready = (matches ?? []).filter((x) => x.member && (replace || !x.member.hasPhoto));
+  const skippedHave = (matches ?? []).filter((x) => x.member && !replace && x.member.hasPhoto).length;
+  const notMatched = (matches ?? []).filter((x) => !x.member);
+
+  const run = async () => {
+    setBusy(true);
+    setDone(0);
+    let n = 0;
+    const seen = new Set<string>();
+    for (let i = 0; i < ready.length; i += 25) {
+      const chunk = ready.slice(i, i + 25);
+      const items: { id: string; photo: string }[] = [];
+      for (const x of chunk) {
+        if (seen.has(x.member!.id)) continue;
+        seen.add(x.member!.id);
+        try {
+          items.push({ id: x.member!.id, photo: await resizePhoto(x.file) });
+        } catch {
+          /* skip a file the browser can't open */
+        }
+      }
+      n += setMemberPhotos(items);
+      setDone(Math.min(i + 25, ready.length));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    toast(`${plural(n, 'photo')} added. Keep the app open until the yellow bar clears.`);
+    setBusy(false);
+    setMatches(null);
+  };
+
+  return (
+    <Section title="Import member photos">
+      <ol class="small" style={{ margin: 0, paddingLeft: '20px', display: 'grid', gap: '4px' }}>
+        <li>Use a computer. Open the folder of photos, named after each member (Name.jpg, or Name 9876543210.jpg when two members share a name).</li>
+        <li>Press Ctrl+A to pick them all, and add them here.</li>
+        <li>Check the list, then add the photos.</li>
+      </ol>
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        disabled={busy}
+        onChange={(e) => {
+          const el = e.currentTarget as HTMLInputElement;
+          check([...(el.files ?? [])]);
+          el.value = '';
+        }}
+        aria-label="Choose member photos"
+      />
+      {matches && (
+        <div class="stack">
+          <Check label="Also replace photos members already have" checked={replace} onChange={setReplace} />
+          <p>
+            <strong>{plural(ready.length, 'photo')}</strong> ready
+            {skippedHave > 0 && <>, {skippedHave} skipped (member already has a photo)</>}
+            {notMatched.length > 0 && <>, {notMatched.length} not matched</>}.
+          </p>
+          {notMatched.length > 0 && (
+            <div class="table-wrap" tabIndex={0} role="region" aria-label="Photos not matched">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>File</th>
+                    <th>Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {notMatched.slice(0, 60).map((x) => (
+                    <tr>
+                      <td>{x.file.name}</td>
+                      <td class="due">{x.why}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {notMatched.length > 60 && <p class="small muted">…and {notMatched.length - 60} more.</p>}
+            </div>
+          )}
+          {busy && <p class="small num">Adding {done} of {ready.length}… keep this open.</p>}
+          <div>
+            <button class="btn btn--primary" type="button" disabled={busy || !ready.length} onClick={() => void run()}>
+              {busy ? 'Adding…' : `Add ${plural(ready.length, 'photo')}`}
+            </button>
+          </div>
+        </div>
+      )}
     </Section>
   );
 }
