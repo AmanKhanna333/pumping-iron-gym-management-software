@@ -13,6 +13,7 @@ import type {
   Member,
   Membership,
   MembershipDiscount,
+  Note,
   PayMode,
   Payment,
   PaymentFor,
@@ -394,6 +395,14 @@ export function saveStaff(s: Staff) {
 
 /* ---------- Import ---------- */
 
+const oldIdNote = (id?: string): Note[] =>
+  id && id !== '1' ? [{ id: uid(), at: nowISO(), by: byName(), text: `Number in the old software: ${id}` }] : [];
+
+const priceFor = (r: ImportRow, listPrice: number) => (r.price && r.price > 0 ? r.price : listPrice);
+
+const discountFor = (listPrice: number, price: number) =>
+  price < listPrice ? { label: 'Old software price', amount: listPrice - price, by: byName() } : undefined;
+
 export interface ImportRow {
   name: string;
   phone: string;
@@ -402,6 +411,13 @@ export interface ImportRow {
   /** The last day of the plan, when it differs from start + the plan's months (extra months given, a freeze). */
   end?: ISODate;
   paid?: number;
+  /** What this member owes for the plan, when it is not the plan's usual price (an old or special price). */
+  price?: number;
+  gender?: 'male' | 'female' | 'other';
+  /** The day they first joined, if earlier than the plan's start. */
+  joined?: ISODate;
+  /** The member's number in the old software, kept as a note. */
+  oldId?: string;
   batch: Batch;
 }
 
@@ -414,10 +430,11 @@ export function importMembers(rows: ImportRow[]): number {
         no: d.settings.nextMemberNo++,
         name: r.name.trim(),
         phone: cleanPhone(r.phone),
+        gender: r.gender,
         batch: r.batch,
         health: {},
-        notes: [],
-        joinedOn: r.start ?? today(),
+        notes: oldIdNote(r.oldId),
+        joinedOn: r.joined ?? r.start ?? today(),
         createdBy: byName(),
       };
       d.members.push(m);
@@ -430,7 +447,8 @@ export function importMembers(rows: ImportRow[]): number {
           planName: plan.name,
           months: plan.months,
           listPrice: plan.price,
-          price: plan.price,
+          price: priceFor(r, plan.price),
+          discount: discountFor(plan.price, priceFor(r, plan.price)),
           start: r.start,
           end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
           pauses: [],
@@ -445,7 +463,7 @@ export function importMembers(rows: ImportRow[]): number {
             memberId: m.id,
             payerName: m.name,
             for: { kind: 'plan', refId: ms.id, label: `${plan.name} plan` },
-            amount: Math.min(r.paid, plan.price),
+            amount: Math.min(r.paid, ms.price),
             mode: 'cash',
             at: nowISO(),
             date: r.start,
@@ -480,7 +498,9 @@ export function updateImportedMembers(rows: ImportRow[]): number {
       if (!m || !canUpdateImported(d, m.id)) continue;
       const plan = r.planId ? d.plans.find((p) => p.id === r.planId) : undefined;
       if (!plan || !r.start) continue;
-      m.joinedOn = r.start;
+      m.joinedOn = r.joined ?? r.start;
+      if (r.gender) m.gender = r.gender;
+      if (r.oldId && r.oldId !== '1' && !m.notes.some((x) => x.text.startsWith('Number in the old software'))) m.notes.push(...oldIdNote(r.oldId));
       let ms = d.memberships.find((x) => x.memberId === m.id);
       if (!ms) {
         ms = {
@@ -490,7 +510,8 @@ export function updateImportedMembers(rows: ImportRow[]): number {
           planName: plan.name,
           months: plan.months,
           listPrice: plan.price,
-          price: plan.price,
+          price: priceFor(r, plan.price),
+          discount: discountFor(plan.price, priceFor(r, plan.price)),
           start: r.start,
           end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
           pauses: [],
@@ -504,13 +525,14 @@ export function updateImportedMembers(rows: ImportRow[]): number {
           planName: plan.name,
           months: plan.months,
           listPrice: plan.price,
-          price: plan.price,
+          price: priceFor(r, plan.price),
+          discount: discountFor(plan.price, priceFor(r, plan.price)),
           start: r.start,
           end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
         });
       }
       const pay = d.payments.find((p) => p.memberId === m.id);
-      const amount = Math.min(r.paid ?? 0, plan.price);
+      const amount = Math.min(r.paid ?? 0, ms.price);
       if (pay) {
         pay.amount = amount;
         pay.date = r.start;

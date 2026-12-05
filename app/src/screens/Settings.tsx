@@ -485,7 +485,12 @@ function DataSettings() {
     const cEnd = col('end', 'expiry');
     const cPaid = col('paid', 'amount');
     const cBatch = col('batch', 'time');
+    const cGender = col('gender');
+    const cJoined = col('joined', 'member added');
+    const cPrice = col('price');
+    const cOld = col('gym book id', 'old id');
     const existing = new Set(d.members.map((m) => m.phone));
+    const seenHere = new Set<string>();
     setRows(
       table.slice(1).map((r) => {
         const planText = (r[cPlan] ?? '').toLowerCase();
@@ -501,9 +506,14 @@ function DataSettings() {
           start,
           end: parseLooseDate(r[cEnd] ?? '') ?? undefined,
           paid: Number((r[cPaid] ?? '').replace(/\D/g, '')) || undefined,
+          price: Number((r[cPrice] ?? '').replace(/\D/g, '')) || undefined,
+          gender: /^f/i.test(r[cGender] ?? '') ? 'female' : /^m/i.test(r[cGender] ?? '') ? 'male' : undefined,
+          joined: parseLooseDate(r[cJoined] ?? '') ?? undefined,
+          oldId: (r[cOld] ?? '').trim() || undefined,
           batch,
         };
         if (row.name.trim().length < 2) row.problem = 'No name';
+        else if (seenHere.has(phone)) row.problem = 'Same phone number twice in this list';
         else if (!validPhone(phone)) row.problem = 'Phone is not 10 digits';
         else if (existing.has(phone)) {
           const em = d.members.find((x) => x.phone === phone);
@@ -514,6 +524,7 @@ function DataSettings() {
         }
         else if (r[cPlan] && !plan) row.problem = `Unknown plan "${r[cPlan]}"`;
         else if (r[cStart] && !start) row.problem = 'Start date not readable';
+        if (!row.problem && phone) seenHere.add(phone);
         return row;
       }),
     );
@@ -526,7 +537,7 @@ function DataSettings() {
     <div class="stack">
       <Section title="Import members from Excel">
         <ol class="small" style={{ margin: 0, paddingLeft: '20px', display: 'grid', gap: '4px' }}>
-          <li>Put the register in Excel or Google Sheets with these columns: Name, Phone, Plan, Start date, Paid, Batch. An End date column is optional, for plans with extra months.</li>
+          <li>Put the register in Excel or Google Sheets with these columns: Name, Phone, Plan, Start date, Paid, Batch. Optional extra columns: End date (extra months), Price (if not the usual price), Gender, Joined (first day at the gym) and Gym Book ID.</li>
           <li>Select the rows (with the heading row) and copy them.</li>
           <li>Paste below, then check the list before importing.</li>
         </ol>

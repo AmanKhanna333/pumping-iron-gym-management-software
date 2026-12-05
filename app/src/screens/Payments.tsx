@@ -41,10 +41,10 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   const plans = byLength(d.plans.filter((p) => p.active));
   const discounts = d.discounts.filter((x) => x.active);
   const [planId, setPlanId] = useState(v?.current?.planId && plans.some((p) => p.id === v.current!.planId) ? v.current.planId : plans[0]?.id ?? '');
-  // Still running: the new plan follows it. Already ended: the person picks, because only they know whether the member
-  // kept coming to the gym (carry on from the day after the old plan ended) or stayed away (start the day they came back).
+  // Still running: the new plan follows it. Already ended: the staff choose below, carry on from the day after it
+  // ended (the member kept coming) or start today (they stayed away).
   const ended = !!v?.lastEnd && v.lastEnd < today();
-  const carryOn = ended ? addDays(v!.lastEnd!, 1) : '';
+  const carryOn = ended ? addDays(v!.lastEnd!, 1) : undefined;
   const defaultStart = v?.lastEnd && v.lastEnd >= today() ? addDays(v.lastEnd, 1) : today();
   const [start, setStart] = useState(defaultStart);
   const [disc, setDisc] = useState<string>(v?.current?.discount?.percent ? discounts.find((x) => v.current!.discount!.label.startsWith(x.name))?.id ?? 'none' : 'none');
@@ -128,16 +128,18 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
               label={`Their plan ended ${fmtDate(v!.lastEnd!)}. Did they keep coming?`}
               value={start === carryOn ? 'carry' : start === today() ? 'today' : ''}
               options={[
-                { value: 'carry', label: `Yes, carry on from ${fmtDate(carryOn)}` },
+                { value: 'carry', label: `Yes, carry on from ${fmtDate(carryOn!)}` },
                 { value: 'today', label: `No, start today (${fmtDate(today())})` },
               ]}
-              onChange={(c) => setStart(c === 'carry' ? carryOn : today())}
+              onChange={(c) => setStart(c === 'carry' ? carryOn! : today())}
             />
           )}
           <div class="grid-2">
-            <Field label="Starts on" hint={v.lastEnd && v.lastEnd >= today() ? `Their current plan ends ${fmtDate(v.lastEnd)}, so this starts the day after.` : undefined}>
-              {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={start} onInput={(e) => setStart(inputValue(e))} />}
-            </Field>
+            <div class="stack">
+              <Field label="Starts on" hint={v?.lastEnd && v.lastEnd >= today() ? `Their current plan ends ${fmtDate(v.lastEnd)}, so this starts the day after.` : undefined}>
+                {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={start} onInput={(e) => setStart(inputValue(e))} />}
+              </Field>
+            </div>
             <div class="field">
               <span class="field__label">Ends on</span>
               <p class="num" style={{ fontSize: '1.5rem', paddingTop: '6px' }}>
