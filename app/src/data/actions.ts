@@ -456,3 +456,80 @@ export function importMembers(rows: ImportRow[]): number {
     return rows.length;
   });
 }
+
+/**
+ * True when a member came from the import and nobody has touched their plan or payments since,
+ * so it is safe to correct them from a fresh import.
+ */
+export function canUpdateImported(d: { memberships: Membership[]; payments: { memberId?: string; note?: string }[] }, memberId: string): boolean {
+  const ms = d.memberships.filter((x) => x.memberId === memberId);
+  const ps = d.payments.filter((p) => p.memberId === memberId);
+  if (ms.length > 1 || ps.length > 1) return false;
+  if (ms.some((x) => x.pauses.length)) return false;
+  return ps.every((p) => p.note === 'Imported from the register');
+}
+
+/** Corrects members who were imported earlier (matched by phone): their plan, start and end dates, and amount paid. */
+export function updateImportedMembers(rows: ImportRow[]): number {
+  return commit((d) => {
+    let n = 0;
+    for (const r of rows) {
+      const m = d.members.find((x) => x.phone === cleanPhone(r.phone));
+      if (!m || !canUpdateImported(d, m.id)) continue;
+      const plan = r.planId ? d.plans.find((p) => p.id === r.planId) : undefined;
+      if (!plan || !r.start) continue;
+      m.joinedOn = r.start;
+      let ms = d.memberships.find((x) => x.memberId === m.id);
+      if (!ms) {
+        ms = {
+          id: uid(),
+          memberId: m.id,
+          planId: plan.id,
+          planName: plan.name,
+          months: plan.months,
+          listPrice: plan.price,
+          price: plan.price,
+          start: r.start,
+          end: planEnd(r.start, plan.months),
+          pauses: [],
+          createdAt: nowISO(),
+          createdBy: byName(),
+        };
+        d.memberships.push(ms);
+      } else {
+        Object.assign(ms, {
+          planId: plan.id,
+          planName: plan.name,
+          months: plan.months,
+          listPrice: plan.price,
+          price: plan.price,
+          start: r.start,
+          end: planEnd(r.start, plan.months),
+        });
+      }
+      const pay = d.payments.find((p) => p.memberId === m.id);
+      const amount = Math.min(r.paid ?? 0, plan.price);
+      if (pay) {
+        pay.amount = amount;
+        pay.date = r.start;
+        pay.for = { kind: 'plan', refId: ms.id, label: `${plan.name} plan` };
+      } else if (amount > 0) {
+        d.payments.push({
+          id: uid(),
+          receiptNo: `${d.settings.receiptPrefix}${String(d.settings.nextReceipt++).padStart(4, '0')}`,
+          memberId: m.id,
+          payerName: m.name,
+          for: { kind: 'plan', refId: ms.id, label: `${plan.name} plan` },
+          amount,
+          mode: 'cash',
+          at: nowISO(),
+          date: r.start,
+          by: byName(),
+          note: 'Imported from the register',
+        });
+      }
+      n++;
+    }
+    return n;
+  });
+}

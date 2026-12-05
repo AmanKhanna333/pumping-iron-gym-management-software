@@ -3,7 +3,7 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, removeDeletedPayments, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, updateImportedMembers, canUpdateImported, removeDeletedPayments, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
@@ -468,8 +468,9 @@ const SAMPLE_CSV = 'Name,Phone,Plan,Start date,Paid,Batch\nRamesh Kumar,98123456
 function DataSettings() {
   const d = db.value!;
   const [text, setText] = useState('');
-  const [rows, setRows] = useState<(ImportRow & { problem?: string })[] | null>(null);
+  const [rows, setRows] = useState<(ImportRow & { problem?: string; update?: boolean })[] | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [update, setUpdate] = useState(false);
 
   const read = (csv: string) => {
     const table = parseCsv(csv);
@@ -491,7 +492,7 @@ function DataSettings() {
         const start = parseLooseDate(r[cStart] ?? '') ?? undefined;
         const batchText = (r[cBatch] ?? '').toLowerCase();
         const batch: Batch = batchText.startsWith('e') ? 'evening' : batchText.startsWith('m') ? 'morning' : 'any';
-        const row: ImportRow & { problem?: string } = {
+        const row: ImportRow & { problem?: string; update?: boolean } = {
           name: r[cName] ?? '',
           phone,
           planId: plan?.id,
@@ -501,7 +502,13 @@ function DataSettings() {
         };
         if (row.name.trim().length < 2) row.problem = 'No name';
         else if (!validPhone(phone)) row.problem = 'Phone is not 10 digits';
-        else if (existing.has(phone)) row.problem = 'Already a member';
+        else if (existing.has(phone)) {
+          const em = d.members.find((x) => x.phone === phone);
+          if (!update) row.problem = 'Already a member';
+          else if (!em || !canUpdateImported(d, em.id)) row.problem = 'Already a member, has other activity (not changed)';
+          else if (!plan || !start) row.problem = 'Needs a plan and start date to update';
+          else row.update = true;
+        }
         else if (r[cPlan] && !plan) row.problem = `Unknown plan "${r[cPlan]}"`;
         else if (r[cStart] && !start) row.problem = 'Start date not readable';
         return row;
@@ -510,6 +517,8 @@ function DataSettings() {
   };
 
   const good = rows?.filter((r) => !r.problem) ?? [];
+  const toAdd = good.filter((r) => !r.update);
+  const toUpdate = good.filter((r) => r.update);
   return (
     <div class="stack">
       <Section title="Import members from Excel">
@@ -533,6 +542,19 @@ function DataSettings() {
             />
           )}
         </Field>
+        <label class="row" style={{ gap: '8px', alignItems: 'flex-start' }}>
+          <input
+            type="checkbox"
+            checked={update}
+            onChange={(e) => {
+              setUpdate((e.currentTarget as HTMLInputElement).checked);
+              setRows(null);
+            }}
+          />
+          <span class="small">
+            Also correct members I imported earlier (matched by phone number): their plan, start and end dates and amount paid. Members whose plan or payments were changed in the app since are left alone.
+          </span>
+        </label>
         <div class="row">
           <button class="btn" type="button" disabled={!text.trim()} onClick={() => read(text)}>
             Check rows
@@ -544,7 +566,7 @@ function DataSettings() {
         {rows && (
           <div class="stack">
             <p>
-              <strong>{plural(good.length, 'member')}</strong> ready to import
+              <strong>{plural(good.length, 'member')}</strong> ready ({toAdd.length} to add, {toUpdate.length} to correct)
               {rows.length - good.length > 0 && <>, {plural(rows.length - good.length, 'row')} skipped (see below)</>}.
             </p>
             <div class="table-wrap" tabIndex={0} role="region" aria-label="Rows to import">
@@ -567,7 +589,7 @@ function DataSettings() {
                       <td>{d.plans.find((p) => p.id === r.planId)?.name ?? ''}</td>
                       <td>{r.start ?? ''}</td>
                       <td class="r">{r.paid ? rupees(r.paid) : ''}</td>
-                      <td class={r.problem ? 'due' : ''}>{r.problem ?? 'OK'}</td>
+                      <td class={r.problem ? 'due' : ''}>{r.problem ?? (r.update ? 'Will correct' : 'OK')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -579,13 +601,14 @@ function DataSettings() {
                 type="button"
                 disabled={!good.length}
                 onClick={() => {
-                  const n = importMembers(good);
-                  toast(`${plural(n, 'member')} imported`);
+                  const n = importMembers(toAdd);
+                  const u = updateImportedMembers(toUpdate);
+                  toast(`${plural(n, 'member')} added${u ? `, ${plural(u, 'member')} corrected` : ''}`);
                   setText('');
                   setRows(null);
                 }}
               >
-                Import {plural(good.length, 'member')}
+                Import {plural(toAdd.length, 'member')}{toUpdate.length ? ` and correct ${toUpdate.length}` : ''}
               </button>
             </div>
           </div>
