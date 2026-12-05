@@ -475,7 +475,7 @@ function PauseSheet({ open, onClose, v }: { open: boolean; onClose: () => void; 
 }
 
 /** Owner only: delete a member, after a simple "Are you sure?". Payments stay as "Deleted member"; the message afterwards can remove them too. */
-function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
+export function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
   const d = db.value!;
   const m = v.member;
   const pays = d.payments.filter((p) => p.memberId === m.id);

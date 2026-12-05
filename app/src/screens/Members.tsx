@@ -3,6 +3,7 @@ import { db, me, DEMO } from '../data/store';
 import { can, index, type MemberView } from '../data/derive';
 import { Page, Avatar, StatusPill, Empty, Sheet, Field, toast, inputValue } from '../ui/kit';
 import { deleteMemberHere } from '../data/actions';
+import { DeleteSheet } from './MemberProfile';
 import { deleteMemberCloud } from '../data/cloud';
 import { Icon } from '../ui/Icon';
 import { href, path, match, go } from '../router';
@@ -35,6 +36,7 @@ export function Members() {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const [deleteFor, setDeleteFor] = useState<MemberView | null>(null);
 
   const shown = useMemo(() => {
     const f = FILTERS.find((x) => x.id === filter) ?? FILTERS[0]!;
@@ -147,7 +149,7 @@ export function Members() {
                 </span>
               </label>
             ) : (
-              <MemberRow v={v} money={money} />
+              <MemberRow v={v} money={money} actions={{ renew: money, edit: true, del: owner }} onDelete={() => setDeleteFor(v)} />
             ),
           )}
         </div>
@@ -165,6 +167,7 @@ export function Members() {
           )}
         </Empty>
       )}
+      {deleteFor && <DeleteSheet v={deleteFor} onClose={() => setDeleteFor(null)} />}
       {confirming && (
         <BulkDelete
           ids={[...picked]}
@@ -280,13 +283,23 @@ function BulkDelete({ ids, onClose, onDone }: { ids: string[]; onClose: () => vo
     </Sheet>
   );
 }
-export function MemberRow({ v, money }: { v: MemberView; money: boolean }) {
+export function MemberRow({
+  v,
+  money,
+  actions,
+  onDelete,
+}: {
+  v: MemberView;
+  money: boolean;
+  actions?: { renew: boolean; edit: boolean; del: boolean };
+  onDelete?: () => void;
+}) {
   const alert = v.status === 'expired' || (money && v.balance > 0);
   const plan = v.current
     ? `${v.current.planName}, ${v.status === 'expired' ? 'ended' : 'ends'} ${fmtDay(v.lastEnd)}`
     : 'No plan yet';
-  return (
-    <a class={`item${alert ? ' item--alert' : ''}`} href={href(`/m/${v.member.id}`)}>
+  const link = (
+    <a class={`item${alert ? ' item--alert' : ''}`} href={href(`/m/${v.member.id}`)} style={actions ? { borderBottom: 0 } : undefined}>
       <Avatar member={v.member} />
       <span class="item__main">
         <span class="item__title" style={{ display: 'block' }}>
@@ -301,6 +314,29 @@ export function MemberRow({ v, money }: { v: MemberView; money: boolean }) {
         {money && v.balance > 0 && <span class="due small num">{rupees(v.balance)} due</span>}
       </span>
     </a>
+  );
+  if (!actions) return link;
+  return (
+    <div style={{ borderBottom: '1px solid var(--line, rgba(255,255,255,.08))' }}>
+      {link}
+      <div class="row" style={{ gap: '8px', padding: '0 12px 12px', flexWrap: 'wrap', alignItems: 'center' }}>
+        {actions.renew && (
+          <a class="btn btn--primary btn--sm" href={href(`/m/${v.member.id}/plan`)} aria-label={`${v.memberships.length ? 'Renew' : 'Start a plan for'} ${v.member.name}`}>
+            <Icon name="refresh" size={18} /> {v.memberships.length ? 'Renew' : 'Start plan'}
+          </a>
+        )}
+        {actions.edit && (
+          <a class="btn btn--sm" href={href(`/m/${v.member.id}/edit`)} aria-label={`Edit ${v.member.name}`}>
+            <Icon name="edit" size={18} /> Edit
+          </a>
+        )}
+        {actions.del && (
+          <button class="btn btn--sm btn--ghost" type="button" aria-label={`Delete ${v.member.name}`} onClick={onDelete}>
+            <Icon name="trash" size={18} /> Delete
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
