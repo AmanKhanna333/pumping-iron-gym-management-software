@@ -399,6 +399,8 @@ export interface ImportRow {
   phone: string;
   planId?: string;
   start?: ISODate;
+  /** The last day of the plan, when it differs from start + the plan's months (extra months given, a freeze). */
+  end?: ISODate;
   paid?: number;
   batch: Batch;
 }
@@ -430,7 +432,7 @@ export function importMembers(rows: ImportRow[]): number {
           listPrice: plan.price,
           price: plan.price,
           start: r.start,
-          end: planEnd(r.start, plan.months),
+          end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
           pauses: [],
           createdAt: nowISO(),
           createdBy: byName(),
@@ -490,7 +492,7 @@ export function updateImportedMembers(rows: ImportRow[]): number {
           listPrice: plan.price,
           price: plan.price,
           start: r.start,
-          end: planEnd(r.start, plan.months),
+          end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
           pauses: [],
           createdAt: nowISO(),
           createdBy: byName(),
@@ -504,7 +506,7 @@ export function updateImportedMembers(rows: ImportRow[]): number {
           listPrice: plan.price,
           price: plan.price,
           start: r.start,
-          end: planEnd(r.start, plan.months),
+          end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
         });
       }
       const pay = d.payments.find((p) => p.memberId === m.id);

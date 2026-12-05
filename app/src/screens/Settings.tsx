@@ -481,7 +481,8 @@ function DataSettings() {
     const cName = col('name');
     const cPhone = col('phone', 'mobile');
     const cPlan = col('plan');
-    const cStart = col('start', 'date');
+    const cStart = col('start');
+    const cEnd = col('end', 'expiry');
     const cPaid = col('paid', 'amount');
     const cBatch = col('batch', 'time');
     const existing = new Set(d.members.map((m) => m.phone));
@@ -498,6 +499,7 @@ function DataSettings() {
           phone,
           planId: plan?.id,
           start,
+          end: parseLooseDate(r[cEnd] ?? '') ?? undefined,
           paid: Number((r[cPaid] ?? '').replace(/\D/g, '')) || undefined,
           batch,
         };
@@ -524,7 +526,7 @@ function DataSettings() {
     <div class="stack">
       <Section title="Import members from Excel">
         <ol class="small" style={{ margin: 0, paddingLeft: '20px', display: 'grid', gap: '4px' }}>
-          <li>Put the register in Excel or Google Sheets with these columns: Name, Phone, Plan, Start date, Paid, Batch.</li>
+          <li>Put the register in Excel or Google Sheets with these columns: Name, Phone, Plan, Start date, Paid, Batch. An End date column is optional, for plans with extra months.</li>
           <li>Select the rows (with the heading row) and copy them.</li>
           <li>Paste below, then check the list before importing.</li>
         </ol>
