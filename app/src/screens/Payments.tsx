@@ -41,13 +41,11 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
   const plans = byLength(d.plans.filter((p) => p.active));
   const discounts = d.discounts.filter((x) => x.active);
   const [planId, setPlanId] = useState(v?.current?.planId && plans.some((p) => p.id === v.current!.planId) ? v.current.planId : plans[0]?.id ?? '');
-  // Still running: the new plan follows it. Ended already: if they kept coming to the gym after it ended, the new plan
-  // carries on from the day after (as Gym Book does); if they stayed away, it starts today, when they came back.
-  const keptComing =
-    !!v?.lastEnd &&
-    v.lastEnd < today() &&
-    d.checkins.some((c) => c.kind === 'member' && c.personId === id && c.date > v.lastEnd! && c.date <= today());
-  const defaultStart = v?.lastEnd && v.lastEnd >= today() ? addDays(v.lastEnd, 1) : keptComing ? addDays(v.lastEnd!, 1) : today();
+  // Still running: the new plan follows it. Already ended: the person picks, because only they know whether the member
+  // kept coming to the gym (carry on from the day after the old plan ended) or stayed away (start the day they came back).
+  const ended = !!v?.lastEnd && v.lastEnd < today();
+  const carryOn = ended ? addDays(v!.lastEnd!, 1) : '';
+  const defaultStart = v?.lastEnd && v.lastEnd >= today() ? addDays(v.lastEnd, 1) : today();
   const [start, setStart] = useState(defaultStart);
   const [disc, setDisc] = useState<string>(v?.current?.discount?.percent ? discounts.find((x) => v.current!.discount!.label.startsWith(x.name))?.id ?? 'none' : 'none');
   const [special, setSpecial] = useState('');
@@ -125,16 +123,19 @@ export function PlanFlow({ id, isNew }: { id: string; isNew: boolean }) {
         </Section>
 
         <Section title="Dates">
+          {ended && (
+            <Choice
+              label={`Their plan ended ${fmtDate(v!.lastEnd!)}. Did they keep coming?`}
+              value={start === carryOn ? 'carry' : start === today() ? 'today' : ''}
+              options={[
+                { value: 'carry', label: `Yes, carry on from ${fmtDate(carryOn)}` },
+                { value: 'today', label: `No, start today (${fmtDate(today())})` },
+              ]}
+              onChange={(c) => setStart(c === 'carry' ? carryOn : today())}
+            />
+          )}
           <div class="grid-2">
-            <Field label="Starts on" hint={
-                v.lastEnd && v.lastEnd >= today()
-                  ? `Their current plan ends ${fmtDate(v.lastEnd)}, so this starts the day after.`
-                  : keptComing
-                    ? `Their plan ended ${fmtDate(v.lastEnd!)} and they kept coming to the gym, so this carries on from the next day. Change it if they were away.`
-                    : v.lastEnd
-                      ? `Their plan ended ${fmtDate(v.lastEnd)} and no visits are recorded since, so this starts today. Change it if they kept coming.`
-                      : undefined
-              }>
+            <Field label="Starts on" hint={v.lastEnd && v.lastEnd >= today() ? `Their current plan ends ${fmtDate(v.lastEnd)}, so this starts the day after.` : undefined}>
               {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" type="date" value={start} onInput={(e) => setStart(inputValue(e))} />}
             </Field>
             <div class="field">
