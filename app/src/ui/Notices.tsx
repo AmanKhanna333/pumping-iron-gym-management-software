@@ -77,7 +77,8 @@ export function NoticeBell() {
     if (d && role) forgetEnded(all);
   });
 
-  if (!d || !role) return null;
+  // No bell when there is nothing to look at.
+  if (!d || !role || count === 0) return null;
   return (
     <>
       <button
