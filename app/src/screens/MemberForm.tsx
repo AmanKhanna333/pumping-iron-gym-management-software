@@ -146,7 +146,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
           </div>
           <div class="grid-2">
             <Choice
-              label="Gender (optional)"
+              label="Gender"
               value={f.gender ?? ('' as never)}
               options={[
                 { value: 'male', label: 'Man' },
@@ -156,7 +156,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
               onChange={(v) => set('gender', v as Member['gender'])}
             />
             <Choice<Batch>
-              label="Usually comes (optional)"
+              label="Usually comes"
               value={f.batch}
               options={[
                 { value: 'morning', label: 'Morning' },

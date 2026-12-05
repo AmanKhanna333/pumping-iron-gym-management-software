@@ -1855,3 +1855,6 @@ a.tile:hover {
 :root[data-theme='light'] .btn--primary { background: var(--yellow); border-color: var(--yellow); color: #111; }
 :root[data-theme='light'] .btn--ghost { background: transparent; }
 :root[data-theme='light'] .btn--danger { background: #c2352a; border-color: #c2352a; color: #fff; }
+:root[data-theme='light'] .dock { background: #ffffff; }
+:root[data-theme='light'] .avatar { background: radial-gradient(circle at 35% 30%, #fff, #e4dccb 75%); border-color: var(--line-2); color: var(--ink); }
+:root[data-theme='light'] .rail { background: #fff; }
