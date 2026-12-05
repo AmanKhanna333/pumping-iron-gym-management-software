@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { can, viewOf, renewalStage, reminderSent, balanceOf, paidFor, type MemberView } from '../data/derive';
-import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere, removeDeletedPayments } from '../data/actions';
+import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere } from '../data/actions';
 import { deleteMemberCloud } from '../data/cloud';
 import { Page, Section, Avatar, StatusPill, Empty, Sheet, Field, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -478,28 +478,25 @@ function PauseSheet({ open, onClose, v }: { open: boolean; onClose: () => void; 
 function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
   const d = db.value!;
   const m = v.member;
-  const payments = d.payments.filter((p) => p.memberId === m.id).length;
+  const pays = d.payments.filter((p) => p.memberId === m.id);
+  const paid = pays.reduce((s, p) => s + p.amount, 0);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const offline = !DEMO && !navigator.onLine;
+  const ready = word.trim().toUpperCase() === 'DELETE';
 
-  const remove = async () => {
+  const remove = async (removePay: boolean) => {
     setBusy(true);
     setProblem('');
     try {
       let warnings: string[] = [];
-      if (DEMO) deleteMemberHere(m.id, false);
-      else warnings = await deleteMemberCloud(m.id, false);
+      if (DEMO) deleteMemberHere(m.id, removePay);
+      else warnings = await deleteMemberCloud(m.id, removePay);
       go('/members', true);
       if (warnings.length) toast(`${m.name} deleted. ${warnings[0]}`);
-      else if (payments)
-        toast(`${m.name} deleted. Their payments stay in the accounts as "Deleted member".`, {
-          label: 'Remove payments too',
-          run: () => {
-            const n = removeDeletedPayments(m.id);
-            toast(`${plural(n, 'payment', 'payments')} removed`);
-          },
-        });
+      else if (pays.length) toast(`${m.name} deleted. ${removePay ? 'Their payments were removed too.' : 'Their payments stay in the accounts as "Deleted member".'}`);
       else toast(`${m.name} deleted`);
     } catch (e) {
       setProblem((e as Error).message || 'Could not delete. Try again.');
@@ -508,23 +505,59 @@ function DeleteSheet({ v, onClose }: { v: MemberView; onClose: () => void }) {
   };
 
   return (
-    <Sheet open title={`Delete ${m.name}?`} onClose={onClose}>
+    <Sheet open title={step === 1 ? `Delete ${m.name}?` : 'What about their payments?'} onClose={() => (busy ? undefined : onClose())}>
       <div class="stack">
-        <p>Are you sure? This can't be undone.</p>
-        {offline && <p class="small due">Deleting needs the internet. Try again when this phone is online.</p>}
-        {problem && (
-          <p class="small due" role="alert">
-            {problem}
-          </p>
+        {step === 1 ? (
+          <>
+            <p>Are you sure? This can't be undone.</p>
+            <Field label="Type DELETE to confirm">
+              {(id, desc) => <input id={id} aria-describedby={desc} class="input" value={word} onInput={(e) => setWord(inputValue(e))} autocomplete="off" />}
+            </Field>
+            {offline && <p class="small due">Deleting needs the internet. Try again when this phone is online.</p>}
+            <div class="row">
+              <button
+                class="btn btn--danger"
+                type="button"
+                disabled={!ready || offline}
+                onClick={() => (pays.length ? setStep(2) : void remove(false))}
+              >
+                <Icon name="trash" size={18} /> {pays.length ? 'Continue' : 'Yes, delete'}
+              </button>
+              <button class="btn btn--ghost" type="button" onClick={onClose}>
+                No
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              {m.name} has <strong>{plural(pays.length, 'payment', 'payments')}</strong> worth <strong>{rupees(paid)}</strong>.
+            </p>
+            <div class="stack">
+              <button class="btn" type="button" disabled={busy} onClick={() => void remove(false)}>
+                Keep the payments
+              </button>
+              <p class="small muted" style={{ margin: 0 }}>
+                They stay in the accounts and income reports as "Deleted member", without name or number.
+              </p>
+              <button class="btn btn--danger" type="button" disabled={busy} onClick={() => void remove(true)}>
+                <Icon name="trash" size={18} /> Remove the payments too
+              </button>
+              <p class="small muted" style={{ margin: 0 }}>
+                They disappear from the totals and income reports as well.
+              </p>
+            </div>
+            {busy && <p class="small">Deleting…</p>}
+            {problem && (
+              <p class="small due" role="alert">
+                {problem}
+              </p>
+            )}
+            <button class="btn btn--ghost" type="button" onClick={onClose} disabled={busy}>
+              Cancel, don't delete
+            </button>
+          </>
         )}
-        <div class="row">
-          <button class="btn btn--danger" type="button" disabled={busy || offline} onClick={() => void remove()}>
-            <Icon name="trash" size={18} /> {busy ? 'Deleting…' : 'Yes, delete'}
-          </button>
-          <button class="btn btn--ghost" type="button" onClick={onClose} disabled={busy}>
-            No
-          </button>
-        </div>
       </div>
     </Sheet>
   );

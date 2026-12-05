@@ -3,7 +3,7 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPayments, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPaymentsByIds, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
@@ -736,18 +736,27 @@ function History() {
   );
 }
 
-/** Payments kept from members who were deleted, with the choice to remove them too. */
+/** Payments kept from members who were deleted: tick some (or all) and remove them. */
 function DeletedPayments() {
   const d = db.value!;
   const kept = d.payments.filter((p) => p.deletedMember);
-  const [sure, setSure] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
   if (!kept.length) return null;
-  const groups = new Map<string, typeof kept>();
-  for (const p of kept) groups.set(p.memberId ?? p.id, [...(groups.get(p.memberId ?? p.id) ?? []), p]);
+  const sorted = [...kept].sort((x, y) => y.date.localeCompare(x.date));
   const total = kept.reduce((s, p) => s + p.amount, 0);
-  const remove = (memberId?: string) => {
-    const n = removeDeletedPayments(memberId);
-    setSure(null);
+  const chosen = kept.filter((p) => picked.has(p.id));
+  const chosenTotal = chosen.reduce((s, p) => s + p.amount, 0);
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(picked);
+    if (on) next.add(id);
+    else next.delete(id);
+    setPicked(next);
+  };
+  const remove = () => {
+    const n = removeDeletedPaymentsByIds(chosen.map((p) => p.id));
+    setConfirming(false);
+    setPicked(new Set());
     toast(`${plural(n, 'payment', 'payments')} removed`);
   };
   return (
@@ -755,37 +764,46 @@ function DeletedPayments() {
       <p class="small muted">
         Kept for the accounts as "Deleted member", without names or numbers: {plural(kept.length, 'payment', 'payments')}, {rupees(total)} in all. Removing them takes them out of your income reports too.
       </p>
-      <div class="list">
-        {[...groups.entries()].map(([key, ps]) => {
-          const dates = ps.map((p) => p.date).sort();
-          return (
-            <div class="item">
-              <span class="item__main">
-                <span class="item__title" style={{ display: 'block' }}>
-                  {plural(ps.length, 'payment', 'payments')}, {rupees(ps.reduce((s, p) => s + p.amount, 0))}
-                </span>
-                <span class="item__sub" style={{ display: 'block' }}>
-                  Receipts {ps.map((p) => p.receiptNo).join(', ')} · {dates.length > 1 ? `${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}` : fmtDate(dates[0])}
-                </span>
-              </span>
-              {sure === key ? (
-                <span class="row" style={{ gap: '4px', flexWrap: 'nowrap' }}>
-                  <button class="btn btn--sm btn--danger" type="button" onClick={() => remove(key)}>
-                    Remove
-                  </button>
-                  <button class="btn btn--sm btn--ghost" type="button" onClick={() => setSure(null)}>
-                    Keep
-                  </button>
-                </span>
-              ) : (
-                <button class="btn btn--sm btn--ghost" type="button" onClick={() => setSure(key)}>
-                  <Icon name="trash" size={16} /> Remove
-                </button>
-              )}
-            </div>
-          );
-        })}
+      <div class="row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <button class="btn btn--sm" type="button" onClick={() => setPicked(new Set(kept.map((p) => p.id)))}>
+          Select all {kept.length}
+        </button>
+        <button class="btn btn--sm btn--ghost" type="button" disabled={!picked.size} onClick={() => setPicked(new Set())}>
+          Clear
+        </button>
+        <span class="small muted num">{picked.size} selected</span>
+        <button class="btn btn--sm btn--danger" type="button" disabled={!picked.size} onClick={() => setConfirming(true)}>
+          <Icon name="trash" size={16} /> Remove {picked.size || ''}
+        </button>
       </div>
+      <div class="list">
+        {sorted.map((p) => (
+          <label class="item" style={{ cursor: 'pointer' }}>
+            <input type="checkbox" checked={picked.has(p.id)} onChange={(e) => toggle(p.id, (e.currentTarget as HTMLInputElement).checked)} aria-label={`Select receipt ${p.receiptNo}`} />
+            <span class="item__main">
+              <span class="item__title" style={{ display: 'block' }}>
+                {rupees(p.amount)} · {p.receiptNo}
+              </span>
+              <span class="item__sub" style={{ display: 'block' }}>
+                {fmtDate(p.date)} · {p.for.label}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <Sheet open={confirming} title={`Remove ${plural(chosen.length, 'payment', 'payments')}?`} onClose={() => setConfirming(false)}>
+        <p>
+          {rupees(chosenTotal)} will disappear from your accounts and income reports. This can't be undone.
+        </p>
+        <div class="row">
+          <button class="btn btn--danger" type="button" onClick={remove}>
+            <Icon name="trash" size={18} /> Yes, remove
+          </button>
+          <button class="btn btn--ghost" type="button" onClick={() => setConfirming(false)}>
+            No
+          </button>
+        </div>
+      </Sheet>
     </Section>
   );
 }

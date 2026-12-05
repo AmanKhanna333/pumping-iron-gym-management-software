@@ -548,3 +548,13 @@ export function setMemberPhotos(items: { id: string; photo: string }[]): number 
     return n;
   });
 }
+
+/** Remove chosen payments of deleted members (by payment id). */
+export function removeDeletedPaymentsByIds(ids: string[]): number {
+  const set = new Set(ids);
+  return commit((d) => {
+    const before = d.payments.length;
+    d.payments = d.payments.filter((p) => !(p.deletedMember && set.has(p.id)));
+    return before - d.payments.length;
+  });
+}
