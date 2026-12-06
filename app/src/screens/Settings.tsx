@@ -15,6 +15,9 @@ import type { Batch, Plan, Discount, Staff, Role, Settings as S, TemplateKey } f
 
 type Tab = 'gym' | 'plans' | 'staff' | 'messages' | 'data';
 
+/** Puts back apostrophes that came through a spreadsheet as "â€™" (a file saved in the wrong text encoding). */
+const unmangle = (t: string) => t.replace(/â€™|â€˜/g, '’').replace(/â€œ|â€\u009d|â€/g, '"').trim();
+
 export function Settings() {
   const [tab, setTab] = useState<Tab>('gym');
   return (
@@ -501,7 +504,7 @@ function DataSettings() {
         const batchText = (r[cBatch] ?? '').toLowerCase();
         const batch: Batch = batchText.startsWith('e') ? 'evening' : batchText.startsWith('m') ? 'morning' : 'any';
         const row: ImportRow & { problem?: string; update?: boolean } = {
-          name: r[cName] ?? '',
+          name: unmangle(r[cName] ?? ''),
           phone,
           planId: plan?.id,
           start,
