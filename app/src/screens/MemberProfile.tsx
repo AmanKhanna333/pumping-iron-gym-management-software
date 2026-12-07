@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { can, viewOf, renewalStage, reminderSent, balanceOf, paidFor, type MemberView } from '../data/derive';
-import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere } from '../data/actions';
+import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere, removePlan } from '../data/actions';
 import { deleteMemberCloud } from '../data/cloud';
 import { Page, Section, Avatar, StatusPill, Empty, Sheet, Field, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -307,6 +307,7 @@ function PlansTab({ v, money }: { v: MemberView; money: boolean }) {
                     </span>
                   </span>
                   {money && <span class={`num ${owed > 0 ? 'due' : 'muted'}`}>{owed > 0 ? `${rupees(owed)} due` : 'Paid'}</span>}
+                  {me.value?.role === 'owner' && <RemovePlan id={ms.id} label={`${ms.planName}: ${fmtDate(ms.start)} to ${fmtDate(ms.end)}`} paid={paid} />}
                 </div>
               );
             })}
@@ -340,6 +341,41 @@ function PlansTab({ v, money }: { v: MemberView; money: boolean }) {
           )}
         </Section>
       )}
+    </>
+  );
+}
+
+/** Owner only: remove a plan that was started by mistake, with the payments taken on it. */
+function RemovePlan({ id, label, paid }: { id: string; label: string; paid: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button class="icon-btn" type="button" aria-label={`Remove plan ${label}`} onClick={() => setOpen(true)}>
+        <Icon name="trash" size={18} />
+      </button>
+      <Sheet open={open} title="Remove this plan?" onClose={() => setOpen(false)}>
+        <div class="stack">
+          <p>
+            {label} will be removed{paid > 0 ? `, together with the ${rupees(paid)} paid on it` : ''}. A note on the member's page records it. This cannot be undone.
+          </p>
+          <div class="row">
+            <button
+              class="btn btn--primary"
+              type="button"
+              onClick={() => {
+                removePlan(id);
+                setOpen(false);
+                toast('Plan removed');
+              }}
+            >
+              Yes, remove it
+            </button>
+            <button class="btn btn--ghost" type="button" onClick={() => setOpen(false)}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </>
   );
 }

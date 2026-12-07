@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { isWaiting, receiptLink } from '../data/cloud';
 import { viewOf, openDues, index, balanceOf, byLength, DUE_SOON_DAYS } from '../data/derive';
-import { startMembership, recordPayment, addPt, priceWithDiscount, editPayment, type DiscountChoice } from '../data/actions';
+import { startMembership, recordPayment, addPt, priceWithDiscount, editPayment, deletePayment, type DiscountChoice } from '../data/actions';
 import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, Sheet, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { NotFound } from './MemberProfile';
@@ -506,6 +506,7 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
   const d = db.value!;
   const p = d.payments.find((x) => x.id === id);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
   const [eDate, setEDate] = useState('');
   const [eAmount, setEAmount] = useState('');
@@ -654,9 +655,37 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
             }}
           >
             Correct date or amount
+          </button>{' '}
+          <button class="btn btn--ghost btn--sm" type="button" onClick={() => setDeleting(true)}>
+            Delete this payment
           </button>
         </div>
       )}
+      <Sheet open={deleting} title="Delete this payment?" onClose={() => setDeleting(false)}>
+        <div class="stack">
+          <p>
+            {rupees(p.amount)} dated {fmtDate(p.date)} ({p.receiptNo}) will be removed from the accounts. A note on the member's page records it. This cannot be undone.
+          </p>
+          <div class="row">
+            <button
+              class="btn btn--primary"
+              type="button"
+              onClick={() => {
+                const to = p.memberId ? `/m/${p.memberId}` : '/';
+                deletePayment(p.id);
+                setDeleting(false);
+                toast('Payment deleted');
+                go(to, true);
+              }}
+            >
+              Yes, delete it
+            </button>
+            <button class="btn btn--ghost" type="button" onClick={() => setDeleting(false)}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      </Sheet>
       <Sheet open={editing} title="Correct this payment" onClose={() => setEditing(false)}>
         <div class="stack">
           <p class="small muted">Use this when a payment was entered with the wrong date or amount. The receipt keeps a note of what it was before.</p>

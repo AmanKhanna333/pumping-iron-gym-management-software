@@ -633,6 +633,33 @@ export function editPayment(id: string, patch: { date?: ISODate; amount?: number
   });
 }
 
+/** Owner only: deletes one payment, and leaves a note on the member saying what it was. */
+export function deletePayment(id: string) {
+  commit((d) => {
+    const p = d.payments.find((x) => x.id === id);
+    if (!p) return;
+    d.payments = d.payments.filter((x) => x.id !== id);
+    d.members.find((m) => m.id === p.memberId)?.notes.unshift({ id: uid(), at: nowISO(), by: byName(), text: `Payment of ₹${p.amount} dated ${p.date} (${p.receiptNo}) was deleted by ${byName()}.` });
+  });
+}
+
+/** Owner only: deletes a plan that was started by mistake, together with the payments taken on it. Returns how many payments went. */
+export function removePlan(membershipId: string): number {
+  return commit((d) => {
+    const ms = d.memberships.find((x) => x.id === membershipId);
+    if (!ms) return 0;
+    const gone = d.payments.filter((p) => p.for.kind === 'plan' && p.for.refId === membershipId);
+    d.memberships = d.memberships.filter((x) => x.id !== membershipId);
+    d.payments = d.payments.filter((p) => !gone.includes(p));
+    const paid = gone.reduce((a, p) => a + p.amount, 0);
+    d.members.find((m) => m.id === ms.memberId)?.notes.unshift({
+      id: uid(), at: nowISO(), by: byName(),
+      text: `${ms.planName} plan ${ms.start} to ${ms.end} was removed by ${byName()}${gone.length ? `, with ${gone.length} payment${gone.length > 1 ? 's' : ''} (₹${paid})` : ''}.`,
+    });
+    return gone.length;
+  });
+}
+
 /** Sets a member's phone number. Says why if it cannot. */
 export function setMemberPhone(id: string, phone: string): 'ok' | 'invalid' | 'taken' {
   const p = cleanPhone(phone);
