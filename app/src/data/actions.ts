@@ -494,7 +494,9 @@ export function updateImportedMembers(rows: ImportRow[]): number {
   return commit((d) => {
     let n = 0;
     for (const r of rows) {
-      const m = d.members.find((x) => x.phone === cleanPhone(r.phone));
+      const ph = cleanPhone(r.phone);
+      const held = d.members.filter((x) => x.phone === ph);
+      const m = held.find((x) => x.name.trim().toLowerCase() === r.name.trim().toLowerCase()) ?? (held.length === 1 ? held[0] : undefined);
       if (!m || !canUpdateImported(d, m.id)) continue;
       const plan = r.planId ? d.plans.find((p) => p.id === r.planId) : undefined;
       if (!plan || !r.start) continue;
@@ -635,7 +637,7 @@ export function setMemberPhone(id: string, phone: string): 'ok' | 'invalid' | 't
   const p = cleanPhone(phone);
   if (!/^[6-9]\d{9}$/.test(p)) return 'invalid';
   return commit((d) => {
-    if (d.members.some((m) => m.phone === p && m.id !== id)) return 'taken' as const;
+    // Family can share one number, so a number already used is fine.
     const m = d.members.find((x) => x.id === id);
     if (!m) return 'invalid' as const;
     m.phone = p;

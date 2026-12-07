@@ -633,7 +633,10 @@ function DataSettings() {
     const cJoined = col('joined', 'member added');
     const cPrice = col('price');
     const cOld = col('gym book id', 'old id');
-    const existing = new Set(d.members.map((m) => m.phone));
+    // Family can share one number, so a member is told apart by number + name.
+    const key = (ph: string, nm: string) => `${ph}|${normName(nm)}`;
+    const existing = new Set(d.members.map((m) => key(m.phone, m.name)));
+    const holders = (ph: string) => d.members.filter((m) => m.phone === ph);
     const seenHere = new Set<string>();
     setRows(
       table.slice(1).map((r) => {
@@ -657,11 +660,11 @@ function DataSettings() {
           batch,
         };
         if (row.name.trim().length < 2) row.problem = 'No name';
-        else if (phone && seenHere.has(phone)) row.problem = 'Same phone number twice in this list';
+        else if (phone && seenHere.has(key(phone, row.name))) row.problem = 'Same phone number twice in this list';
         else if (!phone && !noPhone) row.problem = 'No phone number (tick the box above to add these)';
         else if (phone && !validPhone(phone)) row.problem = 'Phone is not 10 digits';
-        else if (phone && existing.has(phone)) {
-          const em = d.members.find((x) => x.phone === phone);
+        else if (phone && (existing.has(key(phone, row.name)) || (update && holders(phone).length === 1))) {
+          const em = holders(phone).find((x) => normName(x.name) === normName(row.name)) ?? holders(phone)[0];
           if (!update) row.problem = 'Already a member';
           else if (!em || !canUpdateImported(d, em.id)) row.problem = 'Already a member, has other activity (not changed)';
           else if (!plan || !start) row.problem = 'Needs a plan and start date to update';
@@ -670,7 +673,7 @@ function DataSettings() {
         else if (!phone && row.end && d.members.some((m) => !m.phone && normName(m.name) === normName(row.name) && lastEndOf(d, m.id) === row.end)) row.problem = 'Already a member (same name and end date)';
         else if (r[cPlan] && !plan) row.problem = `Unknown plan "${r[cPlan]}"`;
         else if (r[cStart] && !start) row.problem = 'Start date not readable';
-        if (!row.problem && phone) seenHere.add(phone);
+        if (!row.problem && phone) seenHere.add(key(phone, row.name));
         return row;
       }),
     );
