@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
 import { cleanPhone, fmtPhone, rupees, uid, validPhone, plural } from '../lib/format';
 import { parseCsv } from '../lib/csv';
+import { index } from '../data/derive';
 import { resizePhoto } from '../lib/photo';
 import { parseLooseDate } from '../lib/dates';
 import type { Batch, Plan, Discount, Staff, Role, Settings as S, TemplateKey } from '../data/types';
@@ -469,6 +470,53 @@ function TemplateSheet({ k, onClose }: { k: TemplateKey; onClose: () => void }) 
 
 const SAMPLE_CSV = 'Name,Phone,Plan,Start date,Paid,Batch\nRamesh Kumar,9812345678,Quarterly,01/10/2026,2800,Morning\nSunita Devi,9876501234,Monthly,15/10/2026,1200,Evening';
 
+const csvCell = (v: unknown) => {
+  const t = String(v ?? '');
+  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+function downloadCsv(name: string, header: string[], rows: unknown[][]) {
+  const text = '\ufeff' + [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Downloads every member and every payment as spreadsheets: a backup, and a way to check PI Desk against another list. */
+function ExportData() {
+  const d = db.value!;
+  const members = () => {
+    const rows = index(d).list.map((v) => {
+      const m = v.member;
+      const old = m.notes.map((n) => /^Number in the old software: (.+)$/.exec(n.text)?.[1]).find(Boolean) ?? '';
+      const c = v.current;
+      return [m.name, m.phone, v.status, c?.planName ?? '', c?.start ?? '', c?.end ?? '', c?.price ?? '', v.balance, m.joinedOn ?? '', m.gender ?? '', old, m.id];
+    });
+    downloadCsv(`pi-desk-members-${new Date().toISOString().slice(0, 10)}.csv`, ['Name', 'Phone', 'Status', 'Plan', 'Start', 'End', 'Price', 'Owes', 'Joined', 'Gender', 'Old software number', 'PI Desk id'], rows);
+  };
+  const payments = () => {
+    const name = new Map(d.members.map((m) => [m.id, m]));
+    const rows = d.payments.map((p) => [p.date, p.payerName, name.get(p.memberId ?? '')?.phone ?? '', p.amount, p.mode, p.for.label, p.receiptNo, p.note ?? '', p.by]);
+    downloadCsv(`pi-desk-payments-${new Date().toISOString().slice(0, 10)}.csv`, ['Date', 'Name', 'Phone', 'Amount', 'Paid by', 'For', 'Receipt', 'Note', 'Taken by'], rows);
+  };
+  return (
+    <Section title="Download your data">
+      <p class="muted">Two spreadsheets: every member, and every payment. Keep them as a backup, or to compare with another list.</p>
+      <div class="row">
+        <button class="btn" type="button" onClick={members}>
+          Download members
+        </button>
+        <button class="btn" type="button" onClick={payments}>
+          Download payments
+        </button>
+      </div>
+    </Section>
+  );
+}
+
 function DataSettings() {
   const d = db.value!;
   const [text, setText] = useState('');
@@ -648,6 +696,7 @@ function DataSettings() {
       </Section>
 
       <PhotoImport />
+      <ExportData />
 
       {!DEMO && <History />}
       {d.sample && (
