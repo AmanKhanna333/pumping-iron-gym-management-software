@@ -3,7 +3,7 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPaymentsByIds, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
@@ -517,6 +517,98 @@ function ExportData() {
   );
 }
 
+const lastEndOf = (d: { memberships: { memberId: string; end: string }[] }, id: string) => {
+  let e = '';
+  for (const ms of d.memberships) if (ms.memberId === id && ms.end > e) e = ms.end;
+  return e;
+};
+
+/** Gives each member the key they have in Gym Book, so members who share a name (and have no phone) are never mixed up. */
+function LinkKeys() {
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<{ linked: number; already: number; unmatched: string[] } | null>(null);
+  const run = () => {
+    const table = parseCsv(text);
+    const header = (table[0] ?? []).map((h) => h.toLowerCase());
+    const cN = header.findIndex((h) => h.includes('name'));
+    const cE = header.findIndex((h) => h.includes('end'));
+    const cK = header.findIndex((h) => h.includes('key'));
+    const rows = table
+      .slice(1)
+      .map((r) => ({ name: unmangle(r[cN] ?? ''), end: parseLooseDate(r[cE] ?? '') ?? '', key: (r[cK] ?? '').trim().toLowerCase() }))
+      .filter((r) => r.name && r.end && /^[0-9a-f]{12,}$/.test(r.key));
+    setResult(linkOldKeys(rows));
+    setText('');
+  };
+  return (
+    <Section title="Match members with Gym Book">
+      <p class="muted">For members who have no phone number or share a name. Paste the Name, End date and Gym Book key columns. Do this before adding their photos.</p>
+      <textarea class="input" rows={4} value={text} onInput={(e) => setText(inputValue(e))} placeholder="Name, End date, Gym Book key" />
+      <div>
+        <button class="btn" type="button" disabled={!text.trim()} onClick={run}>
+          Match members
+        </button>
+      </div>
+      {result && (
+        <p role="status">
+          {result.linked} matched{result.already ? `, ${result.already} already matched` : ''}
+          {result.unmatched.length ? `. Not matched: ${result.unmatched.join('; ')}` : '.'}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+/** Members whose phone number is missing or wrong, with a box to type the right one beside each. */
+function FixNumbers() {
+  const d = db.value!;
+  const bad = d.members.filter((m) => !/^[6-9]\d{9}$/.test(m.phone)).sort((a, b) => lastEndOf(d, b.id).localeCompare(lastEndOf(d, a.id)));
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<Record<string, string>>({});
+  const save = (id: string) => {
+    const r = setMemberPhone(id, typed[id] ?? '');
+    if (r === 'ok') {
+      setTyped((t) => ({ ...t, [id]: '' }));
+      setErr((e) => ({ ...e, [id]: '' }));
+      toast('Number saved');
+    } else setErr((e) => ({ ...e, [id]: r === 'taken' ? 'Another member already has this number.' : 'Enter a 10-digit mobile number.' }));
+  };
+  return (
+    <Section title={`Fix phone numbers (${bad.length})`}>
+      <p class="muted">Members with no number or a wrong one, newest plan first. Type the number and tap Save.</p>
+      {bad.length === 0 ? (
+        <Empty>Every member has a valid number.</Empty>
+      ) : (
+        <div class="stack">
+          {bad.slice(0, 60).map((m) => (
+            <div class="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              <div class="grow">
+                <strong>{m.name}</strong>
+                <div class="small muted">
+                  {m.phone ? `Now: ${m.phone}. ` : ''}Plan ended {lastEndOf(d, m.id) ? fmtDate(lastEndOf(d, m.id)) : 'never started'}
+                </div>
+                {err[m.id] && <div class="small" style={{ color: 'var(--bad, #ff6b5e)' }}>{err[m.id]}</div>}
+              </div>
+              <input
+                class="input"
+                style={{ maxWidth: '170px' }}
+                inputMode="numeric"
+                aria-label={`Phone number for ${m.name}`}
+                value={typed[m.id] ?? ''}
+                onInput={(e) => setTyped((t) => ({ ...t, [m.id]: inputValue(e).replace(/\D/g, '').slice(-10) }))}
+              />
+              <button class="btn btn--sm" type="button" disabled={(typed[m.id] ?? '').length !== 10} onClick={() => save(m.id)}>
+                Save
+              </button>
+            </div>
+          ))}
+          {bad.length > 60 && <p class="small muted">Showing the first 60. Fix these and the rest appear.</p>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function DataSettings() {
   const d = db.value!;
   const [text, setText] = useState('');
@@ -575,6 +667,7 @@ function DataSettings() {
           else if (!plan || !start) row.problem = 'Needs a plan and start date to update';
           else row.update = true;
         }
+        else if (!phone && row.end && d.members.some((m) => !m.phone && normName(m.name) === normName(row.name) && lastEndOf(d, m.id) === row.end)) row.problem = 'Already a member (same name and end date)';
         else if (r[cPlan] && !plan) row.problem = `Unknown plan "${r[cPlan]}"`;
         else if (r[cStart] && !start) row.problem = 'Start date not readable';
         if (!row.problem && phone) seenHere.add(phone);
@@ -695,7 +788,9 @@ function DataSettings() {
         )}
       </Section>
 
+      <LinkKeys />
       <PhotoImport />
+      <FixNumbers />
       <ExportData />
 
       {!DEMO && <History />}
@@ -919,7 +1014,13 @@ function PhotoImport() {
       .map((file) => {
         const stem = file.name.replace(/\.[^.]+$/, '').trim();
         const ph = /(?:^|\s)([6-9]\d{9})$/.exec(stem)?.[1];
+        const key = !ph ? /\s([0-9a-f]{6})$/i.exec(stem)?.[1]?.toLowerCase() : undefined;
         let m = ph ? byPhone.get(ph) : undefined;
+        if (key) {
+          const hits = d.members.filter((x) => x.oldKey?.startsWith(key));
+          if (hits.length === 1) m = hits[0];
+          else return { file, why: hits.length ? 'Two members share this code' : 'No member with this Gym Book code yet (run "Match members with Gym Book" first)' };
+        }
         if (!m) {
           if (ph) return { file, why: 'No member with this number yet' };
           const list = byName.get(normName(stem)) ?? [];

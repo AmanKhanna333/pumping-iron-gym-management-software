@@ -10,7 +10,7 @@ import { href, path, match, go } from '../router';
 import { fmtDay } from '../lib/dates';
 import { cleanPhone, plural, rupees } from '../lib/format';
 
-type Filter = 'all' | 'active' | 'expiring' | 'expired' | 'paused' | 'owing' | 'morning' | 'evening';
+type Filter = 'all' | 'active' | 'expiring' | 'expired' | 'paused' | 'owing' | 'nophone' | 'morning' | 'evening';
 
 const FILTERS: { id: Filter; label: string; money?: boolean; test: (v: MemberView) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
@@ -19,6 +19,7 @@ const FILTERS: { id: Filter; label: string; money?: boolean; test: (v: MemberVie
   { id: 'expired', label: 'Expired', test: (v) => v.status === 'expired' || v.status === 'noplan' },
   { id: 'paused', label: 'Paused', test: (v) => v.status === 'paused' },
   { id: 'owing', label: 'Owes money', money: true, test: (v) => v.balance > 0 },
+  { id: 'nophone', label: 'No phone number', test: (v) => !/^[6-9]\d{9}$/.test(v.member.phone) },
   { id: 'morning', label: 'Morning batch', test: (v) => v.member.batch === 'morning' },
   { id: 'evening', label: 'Evening batch', test: (v) => v.member.batch === 'evening' },
 ];

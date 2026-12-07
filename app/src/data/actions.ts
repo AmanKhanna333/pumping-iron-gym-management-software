@@ -582,3 +582,59 @@ export function removeDeletedPaymentsByIds(ids: string[]): number {
     return before - d.payments.length;
   });
 }
+
+
+/* ---------- Corrections ---------- */
+
+const norm = (s: string) => s.toLowerCase().replace(/[’'`.]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Stores each member's key from the old software, matching by name and the last day of their latest plan. */
+export function linkOldKeys(rows: { name: string; end: ISODate; key: string }[]): { linked: number; already: number; unmatched: string[] } {
+  return commit((d) => {
+    const lastEnd = new Map<string, ISODate>();
+    for (const ms of d.memberships) if (!lastEnd.has(ms.memberId) || ms.end > lastEnd.get(ms.memberId)!) lastEnd.set(ms.memberId, ms.end);
+    let linked = 0;
+    let already = 0;
+    const unmatched: string[] = [];
+    for (const r of rows) {
+      const hits = d.members.filter((m) => norm(m.name) === norm(r.name) && lastEnd.get(m.id) === r.end);
+      if (hits.length !== 1) {
+        unmatched.push(`${r.name} (${hits.length ? 'more than one match' : 'not found'})`);
+        continue;
+      }
+      if (hits[0]!.oldKey === r.key) already++;
+      else {
+        hits[0]!.oldKey = r.key;
+        linked++;
+      }
+    }
+    return { linked, already, unmatched };
+  });
+}
+
+/** Owner only: corrects the date or amount of a payment, and leaves a note saying what it was before. */
+export function editPayment(id: string, patch: { date?: ISODate; amount?: number }) {
+  commit((d) => {
+    const p = d.payments.find((x) => x.id === id);
+    if (!p) return;
+    const was = `Changed by ${byName()} from ₹${p.amount} on ${p.date}`;
+    if (patch.date) p.date = patch.date;
+    if (patch.amount && patch.amount > 0) p.amount = Math.round(patch.amount);
+    p.note = [p.note, was].filter(Boolean).join('. ');
+    delete p.receiptUrl;
+  });
+}
+
+/** Sets a member's phone number. Says why if it cannot. */
+export function setMemberPhone(id: string, phone: string): 'ok' | 'invalid' | 'taken' {
+  const p = cleanPhone(phone);
+  if (!/^[6-9]\d{9}$/.test(p)) return 'invalid';
+  return commit((d) => {
+    if (d.members.some((m) => m.phone === p && m.id !== id)) return 'taken' as const;
+    const m = d.members.find((x) => x.id === id);
+    if (!m) return 'invalid' as const;
+    m.phone = p;
+    for (const pay of d.payments) if (pay.memberId === id) pay.payerPhone = p;
+    return 'ok' as const;
+  });
+}

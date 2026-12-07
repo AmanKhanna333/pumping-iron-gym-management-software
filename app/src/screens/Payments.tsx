@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { isWaiting, receiptLink } from '../data/cloud';
 import { viewOf, openDues, index, balanceOf, byLength, DUE_SOON_DAYS } from '../data/derive';
-import { startMembership, recordPayment, addPt, priceWithDiscount, type DiscountChoice } from '../data/actions';
-import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, toast, WaButton, inputValue } from '../ui/kit';
+import { startMembership, recordPayment, addPt, priceWithDiscount, editPayment, type DiscountChoice } from '../data/actions';
+import { Page, Section, Field, Choice, Avatar, StatusPill, Empty, Sheet, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { NotFound } from './MemberProfile';
 import { go, href } from '../router';
@@ -63,14 +63,16 @@ export function usePlanForm(lastEnd?: string, currentPlanId?: string, currentDis
   const [dueBy, setDueBy] = useState('');
   const [tried, setTried] = useState(false);
   const [more, setMore] = useState(false);
+  const [skip, setSkip] = useState(false);
   const errors = {
     special: disc === 'special' && (!(Number(special) > 0) || !reason.trim()) ? 'Enter the discount in rupees and the reason.' : '',
     amount: pay > priced.price ? `That's more than the plan price (${rupees(priced.price)}).` : '',
     dueBy: due > 0 && dueBy && dueBy < today() ? 'Choose today or a later date.' : '',
   };
-  const valid = !!plan && !errors.special && !errors.amount && !errors.dueBy;
+  const valid = skip || (!!plan && !errors.special && !errors.amount && !errors.dueBy);
   /** Start the plan and take the payment. Returns the payment, if any money was taken. */
   const commit = (member: { id: string; name: string; phone: string }) => {
+    if (skip) return { ms: undefined, payment: undefined };
     const ms = startMembership({ memberId: member.id, planId: plan!.id, start, discount: choice, dueBy: due > 0 && dueBy ? dueBy : undefined });
     const p =
       pay > 0
@@ -87,13 +89,13 @@ export function usePlanForm(lastEnd?: string, currentPlanId?: string, currentDis
   };
   return {
     plans, discounts, planId, setPlanId, plan, ended, carryOn, lastEnd, start, setStart, disc, setDisc, special, setSpecial, reason, setReason,
-    mode, setMode, priced, amount, setAmount, pay, due, dueBy, setDueBy, tried, setTried, more, setMore, errors, valid, commit,
+    mode, setMode, priced, amount, setAmount, pay, due, dueBy, setDueBy, tried, setTried, more, setMore, skip, setSkip, errors, valid, commit,
   };
 }
 export type PlanForm = ReturnType<typeof usePlanForm>;
 
 /** The plan part of a form: plan, dates, discount and the first payment, all on the page. */
-export function PlanFields({ P }: { P: PlanForm }) {
+export function PlanFields({ P, allowSkip }: { P: PlanForm; allowSkip?: boolean }) {
   const { plan, priced, pay, due, errors, tried } = P;
   const quick = [
     { label: 'Full', value: priced.price },
@@ -108,23 +110,43 @@ export function PlanFields({ P }: { P: PlanForm }) {
             <button
               type="button"
               role="radio"
-              aria-checked={p.id === P.planId}
+              aria-checked={!P.skip && p.id === P.planId}
               class="tile"
               style={{
                 cursor: 'pointer',
                 textAlign: 'left',
-                borderColor: p.id === P.planId ? 'var(--yellow)' : undefined,
-                boxShadow: p.id === P.planId ? 'inset 0 0 0 1px var(--yellow)' : undefined,
+                borderColor: !P.skip && p.id === P.planId ? 'var(--yellow)' : undefined,
+                boxShadow: !P.skip && p.id === P.planId ? 'inset 0 0 0 1px var(--yellow)' : undefined,
               }}
-              onClick={() => P.setPlanId(p.id)}
+              onClick={() => {
+                P.setSkip(false);
+                P.setPlanId(p.id);
+              }}
             >
               <span class="tile__label">{p.name}</span>
               <span class="tile__value tile__value--money">{rupees(p.price)}</span>
               <span class="tile__foot">{p.months === 1 ? '1 month' : `${p.months} months`}</span>
             </button>
           ))}
+          {allowSkip && (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={P.skip}
+              class="tile"
+              style={{ cursor: 'pointer', textAlign: 'left', borderColor: P.skip ? 'var(--yellow)' : undefined, boxShadow: P.skip ? 'inset 0 0 0 1px var(--yellow)' : undefined }}
+              onClick={() => P.setSkip(true)}
+            >
+              <span class="tile__label">No plan yet</span>
+              <span class="tile__value tile__value--money">₹0</span>
+              <span class="tile__foot">Add the member only</span>
+            </button>
+          )}
         </div>
       </Section>
+      {P.skip && <p class="muted">Only the member is saved. Start a plan from their page when they join.</p>}
+      {P.skip ? null : (
+        <>
 
       <Section title="Dates">
         {P.ended && (
@@ -230,11 +252,14 @@ export function PlanFields({ P }: { P: PlanForm }) {
           </Field>
         )}
       </Section>
+        </>
+      )}
     </>
   );
 }
 
 export function planButtonLabel(P: PlanForm, renew: boolean) {
+  if (P.skip) return 'Save member (no plan yet)';
   return P.pay > 0 ? `${renew ? 'Renew' : 'Add member'} and collect ${rupees(P.pay)}` : `${renew ? 'Renew' : 'Add member'}, pay later`;
 }
 
@@ -481,6 +506,9 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
   const d = db.value!;
   const p = d.payments.find((x) => x.id === id);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [eDate, setEDate] = useState('');
+  const [eAmount, setEAmount] = useState('');
   const waitingToSave = !DEMO && !!p && isWaiting('payment', p.id);
   // On AWS the PDF goes to the website under a private link, so WhatsApp can open the member's chat with it.
   const [link, setLink] = useState<'' | 'making' | 'failed'>('');
@@ -614,6 +642,47 @@ export function Receipt({ id, welcome }: { id: string; welcome: boolean }) {
         </a>
       </div>
       {me.value && daysBetween(p.date, today()) > 0 && <p class="small muted">This payment was taken on {fmtDate(p.date)}.</p>}
+      {me.value?.role === 'owner' && !p.deletedMember && (
+        <div>
+          <button
+            class="btn btn--ghost btn--sm"
+            type="button"
+            onClick={() => {
+              setEDate(p.date);
+              setEAmount(String(p.amount));
+              setEditing(true);
+            }}
+          >
+            Correct date or amount
+          </button>
+        </div>
+      )}
+      <Sheet open={editing} title="Correct this payment" onClose={() => setEditing(false)}>
+        <div class="stack">
+          <p class="small muted">Use this when a payment was entered with the wrong date or amount. The receipt keeps a note of what it was before.</p>
+          <Field label="Date paid">{(fid) => <input id={fid} class="input" type="date" value={eDate} onInput={(e) => setEDate(inputValue(e))} />}</Field>
+          <Field label="Amount (₹)">
+            {(fid) => <input id={fid} class="input input--big" inputMode="numeric" value={eAmount} onInput={(e) => setEAmount(inputValue(e).replace(/\D/g, ''))} />}
+          </Field>
+          <div class="row">
+            <button
+              class="btn btn--primary"
+              type="button"
+              disabled={!eDate || !(Number(eAmount) > 0)}
+              onClick={() => {
+                editPayment(p.id, { date: eDate, amount: Number(eAmount) });
+                setEditing(false);
+                toast('Payment corrected');
+              }}
+            >
+              Save
+            </button>
+            <button class="btn btn--ghost" type="button" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </Page>
   );
 }

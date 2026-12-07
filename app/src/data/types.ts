@@ -97,6 +97,8 @@ export interface Member {
   notes: Note[];
   joinedOn: ISODate;
   createdBy: string;
+  /** The member's own key in the old software (Gym Book), to tell members with the same name apart. */
+  oldKey?: string;
   sample?: boolean;
 }
 

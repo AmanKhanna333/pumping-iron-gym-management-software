@@ -72,7 +72,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
       const { payment } = P.commit({ id: m.id, name: m.name, phone: m.phone });
       if (payment) go(`/receipt/${payment.id}?welcome=1`, true);
       else {
-        toast(`${m.name} added. ${rupees(P.priced.price)} is due.`);
+        toast(P.skip ? `${m.name} added. Start a plan when they join.` : `${m.name} added. ${rupees(P.priced.price)} is due.`);
         go(`/m/${m.id}`, true);
       }
     }
@@ -168,10 +168,10 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
           </div>
         </Section>
 
-        {!existing && <PlanFields P={P} />}
+        {!existing && <PlanFields P={P} allowSkip />}
 
         <div class="form__actions">
-          <button class="btn btn--primary btn--lg" type="submit" disabled={!existing && !P.plan}>
+          <button class="btn btn--primary btn--lg" type="submit" disabled={!existing && !P.plan && !P.skip}>
             {existing ? 'Save details' : planButtonLabel(P, false)}
           </button>
           <button class="btn btn--lg btn--ghost" type="button" onClick={() => back(existing ? `/m/${existing.id}` : '/members')}>
