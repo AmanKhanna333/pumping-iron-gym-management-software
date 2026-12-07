@@ -1017,7 +1017,9 @@ function PhotoImport() {
         const key = !ph ? /\s([0-9a-f]{6})$/i.exec(stem)?.[1]?.toLowerCase() : undefined;
         let m = ph ? byPhone.get(ph) : undefined;
         if (key) {
-          const hits = d.members.filter((x) => x.oldKey?.startsWith(key));
+          let hits = d.members.filter((x) => x.oldKey?.startsWith(key));
+          // Two members can share the first six characters of the code: the name in the file tells them apart.
+          if (hits.length > 1) hits = hits.filter((x) => normName(x.name) === normName(stem.replace(/\s[0-9a-f]{6}$/i, '')));
           if (hits.length === 1) m = hits[0];
           else return { file, why: hits.length ? 'Two members share this code' : 'No member with this Gym Book code yet (run "Match members with Gym Book" first)' };
         }
