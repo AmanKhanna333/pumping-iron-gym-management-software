@@ -67,7 +67,7 @@ export function addMember(input: MemberInput, joinedOn = today()): Member {
   });
 }
 
-export function updateMember(id: string, input: MemberInput) {
+export function updateMember(id: string, input: MemberInput, joinedOn?: string) {
   commit((d) => {
     const m = d.members.find((x) => x.id === id);
     if (!m) return;
@@ -78,6 +78,7 @@ export function updateMember(id: string, input: MemberInput) {
     if (newPhoto) delete m.photoKey;
     else rest.photo = m.photo;
     Object.assign(m, rest);
+    if (joinedOn) m.joinedOn = joinedOn;
     if (!rest.photo) delete m.photo;
     if (consent && !m.consentAt) m.consentAt = nowISO();
     if (!consent) m.consentAt = undefined;

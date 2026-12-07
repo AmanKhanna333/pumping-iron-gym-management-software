@@ -41,6 +41,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
           consent: false,
         },
   );
+  const [joined, setJoined] = useState(existing?.joinedOn ?? '');
   const [tried, setTried] = useState(false);
   const P = usePlanForm();
   const [photoError, setPhotoError] = useState('');
@@ -63,7 +64,7 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
       return;
     }
     if (existing) {
-      updateMember(existing.id, f);
+      updateMember(existing.id, f, joined);
       toast('Details saved');
       back(`/m/${existing.id}`);
     } else {
@@ -111,6 +112,11 @@ export function MemberForm({ id, name, from }: { id?: string; name?: string; fro
         </Section>
 
         <Section title="About them">
+          {existing && (
+            <Field label="Member since">
+              {(fid) => <input id={fid} class="input" type="date" value={joined} onInput={(e) => setJoined(inputValue(e))} />}
+            </Field>
+          )}
           <div class="grid-2">
             <Field label="Full name" error={tried ? errors.name : ''}>
               {(fid, desc) => (
