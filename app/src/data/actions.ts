@@ -586,7 +586,7 @@ export function removeDeletedPaymentsByIds(ids: string[]): number {
 
 /* ---------- Corrections ---------- */
 
-const norm = (s: string) => s.toLowerCase().replace(/[’'`.]/g, '').replace(/\s+/g, ' ').trim();
+const norm = (s: string) => s.toLowerCase().replace(/â€™|â€˜/g, '').replace(/[’'`.]/g, '').replace(/\s+/g, ' ').trim();
 
 /** Stores each member's key from the old software, matching by name and the last day of their latest plan. */
 export function linkOldKeys(rows: { name: string; end: ISODate; key: string }[]): { linked: number; already: number; unmatched: string[] } {
@@ -597,7 +597,12 @@ export function linkOldKeys(rows: { name: string; end: ISODate; key: string }[])
     let already = 0;
     const unmatched: string[] = [];
     for (const r of rows) {
-      const hits = d.members.filter((m) => norm(m.name) === norm(r.name) && lastEnd.get(m.id) === r.end);
+      const noNumber = (m: { phone: string }) => !/^[6-9]\d{9}$/.test(m.phone);
+      let hits = d.members.filter((m) => norm(m.name) === norm(r.name) && lastEnd.get(m.id) === r.end);
+      // Two with the same name and end date: these keys are for members without a number, so pick that one.
+      if (hits.length > 1) hits = hits.filter(noNumber);
+      // Their plan end was kept different from the old software's: use the name if only one member without a number has it.
+      if (!hits.length) hits = d.members.filter((m) => norm(m.name) === norm(r.name) && noNumber(m) && !m.oldKey);
       if (hits.length !== 1) {
         unmatched.push(`${r.name} (${hits.length ? 'more than one match' : 'not found'})`);
         continue;
