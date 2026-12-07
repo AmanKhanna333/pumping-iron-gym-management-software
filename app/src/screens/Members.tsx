@@ -23,6 +23,8 @@ const FILTERS: { id: Filter; label: string; money?: boolean; test: (v: MemberVie
   { id: 'evening', label: 'Evening batch', test: (v) => v.member.batch === 'evening' },
 ];
 
+const MAIN: Filter[] = ['all', 'active', 'expiring'];
+
 export function Members() {
   const d = db.value!;
   const money = can(me.value!.role, 'money');
@@ -96,12 +98,33 @@ export function Members() {
           autocomplete="off"
         />
         <div class="chips" role="group" aria-label="Show">
-          {filters.map((f) => (
-            <button type="button" class="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-              {f.label}
-              <span class="count">{list.filter(f.test).length}</span>
-            </button>
-          ))}
+          {filters
+            .filter((f) => MAIN.includes(f.id))
+            .map((f) => (
+              <button type="button" class="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                {f.label}
+                <span class="count">{list.filter(f.test).length}</span>
+              </button>
+            ))}
+          <label class="visually-hidden" for="more-filter">
+            More filters
+          </label>
+          <select
+            id="more-filter"
+            class="select chip-select"
+            aria-pressed={!MAIN.includes(filter)}
+            value={MAIN.includes(filter) ? '' : filter}
+            onChange={(e) => setFilter((inputValue(e) || 'all') as Filter)}
+          >
+            <option value="">More filters</option>
+            {filters
+              .filter((f) => !MAIN.includes(f.id))
+              .map((f) => (
+                <option value={f.id}>
+                  {f.label} ({list.filter(f.test).length})
+                </option>
+              ))}
+          </select>
         </div>
       </div>
 

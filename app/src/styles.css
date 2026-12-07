@@ -1858,3 +1858,6 @@ a.tile:hover {
 :root[data-theme='light'] .dock { background: #ffffff; }
 :root[data-theme='light'] .avatar { background: radial-gradient(circle at 35% 30%, #fff, #e4dccb 75%); border-color: var(--line-2); color: var(--ink); }
 :root[data-theme='light'] .rail { background: #fff; }
+
+.chip-select { width: auto; min-height: 40px; padding: 6px 34px 6px 14px; border-radius: 999px; font-weight: 600; }
+.chip-select[aria-pressed='true'] { border-color: var(--yellow); color: var(--yellow); }
