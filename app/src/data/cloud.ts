@@ -142,7 +142,8 @@ function dataUrlToBlob(url: string): Blob {
   return new Blob([bytes], { type: /data:([^;]+)/.exec(head ?? '')?.[1] ?? 'image/jpeg' });
 }
 
-async function uploadPhoto(memberId: string, photo: string): Promise<string | undefined> {
+/** Uploads one photo to the photo storage. Throws with the reason when it cannot. */
+export async function uploadPhoto(memberId: string, photo: string): Promise<string> {
   const { url, key } = await api<{ url: string; key: string }>('POST', '/photo-url', { memberId });
   let r: Response;
   try {
@@ -150,11 +151,7 @@ async function uploadPhoto(memberId: string, photo: string): Promise<string | un
   } catch {
     throw new ApiError(0, 'No internet connection.');
   }
-  if (!r.ok) {
-    // A photo problem should never stop the member's details from saving.
-    toast('The photo could not be uploaded. The member is saved; try the photo again later.');
-    return undefined;
-  }
+  if (!r.ok) throw new ApiError(r.status, `The photo storage refused the photo (code ${r.status}).`);
   return key;
 }
 
@@ -205,34 +202,52 @@ async function flush(): Promise<void> {
   syncState.value = 'saving';
   let again = 0;
   try {
+    // A member whose new photo could not be uploaded is NOT saved without it: it stays waiting and is tried again.
+    const stuck = new Set<Change>();
+    let stuckWhy = '';
     const batch = [...pending.values()].slice(0, 150);
     for (const ch of batch) {
       const photo = ch.rec?.photo;
       if (ch.c === 'member' && !ch.del && typeof photo === 'string' && photo.startsWith('data:') && !ch.rec.photoKey) {
-        const key = await uploadPhoto(ch.rec.id, photo);
-        if (key) ch.rec = { ...ch.rec, photoKey: key };
+        try {
+          const key = await uploadPhoto(ch.rec.id, photo);
+          ch.rec = { ...ch.rec, photoKey: key };
+        } catch (e) {
+          const err = e as ApiError;
+          if (err.status === 401 || err.status === 403 || err.status === 0) throw e;
+          stuck.add(ch);
+          stuckWhy = err.message;
+        }
       }
     }
+    if (stuck.size) toast(`${stuck.size} photo${stuck.size > 1 ? 's' : ''} could not be uploaded and will be tried again. ${stuckWhy}`);
+    const toSend = batch.filter((ch) => !stuck.has(ch));
     const settings = pendingSettings;
     const res = await api<{ saved: { c: CollectionName; rec: any }[]; refused: { c: string; key: string; reason: string }[]; settings?: Settings }>(
       'POST',
       '/sync',
       {
-        puts: batch.filter((ch) => !ch.del).map(({ c, rec }) => ({ c, rec: c === 'member' ? { ...rec, photo: undefined } : rec })),
-        deletes: batch.filter((ch) => ch.del).map(({ c, rec }) => ({ c, rec })),
+        puts: toSend.filter((ch) => !ch.del).map(({ c, rec }) => ({ c, rec: c === 'member' ? { ...rec, photo: undefined } : rec })),
+        deletes: toSend.filter((ch) => ch.del).map(({ c, rec }) => ({ c, rec })),
         settings: settings ? counters(settings.s) : undefined,
       },
     );
     saves++;
-    for (const ch of batch) if (pending.get(id(ch.c, ch.key))?.v === ch.v) pending.delete(id(ch.c, ch.key));
+    for (const ch of toSend) if (pending.get(id(ch.c, ch.key))?.v === ch.v) pending.delete(id(ch.c, ch.key));
     if (settings && pendingSettings?.v === settings.v) pendingSettings = null;
     applyFromServer(res.saved, res.settings);
     if (res.refused.length) {
       toast(`Not saved: ${res.refused[0]!.reason}`);
       void refresh();
     }
-    retryIn = 0;
-    again = pending.size || pendingSettings ? 50 : 0;
+    if (stuck.size) {
+      retryIn = Math.min(60_000, retryIn ? retryIn * 2 : 5_000);
+      again = retryIn;
+      syncState.value = 'waiting';
+    } else {
+      retryIn = 0;
+      again = pending.size || pendingSettings ? 50 : 0;
+    }
   } catch (e) {
     const err = e as ApiError;
     if (err.status === 401) return void signedOutElsewhere('Your sign-in has run out. Please sign in again.');

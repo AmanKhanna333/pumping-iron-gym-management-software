@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { db, resetSample, signOut, DEMO } from '../data/store';
-import { saveStaffLogin, changeHistory, type AuditEntry } from '../data/cloud';
+import { saveStaffLogin, changeHistory, uploadPhoto, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
 import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
@@ -1042,28 +1042,41 @@ function PhotoImport() {
   const skippedHave = (matches ?? []).filter((x) => x.member && !replace && x.member.hasPhoto).length;
   const notMatched = (matches ?? []).filter((x) => !x.member);
 
+  const [failed, setFailed] = useState<{ name: string; why: string }[]>([]);
+
   const run = async () => {
     setBusy(true);
     setDone(0);
+    setFailed([]);
     let n = 0;
+    let finished = 0;
+    const bad: { name: string; why: string }[] = [];
     const seen = new Set<string>();
-    for (let i = 0; i < ready.length; i += 25) {
-      const chunk = ready.slice(i, i + 25);
-      const items: { id: string; photo: string }[] = [];
-      for (const x of chunk) {
-        if (seen.has(x.member!.id)) continue;
-        seen.add(x.member!.id);
-        try {
-          items.push({ id: x.member!.id, photo: await resizePhoto(x.file) });
-        } catch {
-          /* skip a file the browser can't open */
-        }
+    const todo = ready.filter((x) => {
+      if (seen.has(x.member!.id)) return false;
+      seen.add(x.member!.id);
+      return true;
+    });
+    // On AWS each photo is uploaded now, three at a time, so a failure is seen here and not lost later.
+    const one = async (x: (typeof todo)[number]) => {
+      try {
+        const photo = await resizePhoto(x.file);
+        const key = DEMO ? undefined : await uploadPhoto(x.member!.id, photo);
+        n += setMemberPhotos([{ id: x.member!.id, photo, key }]);
+      } catch (e) {
+        bad.push({ name: x.file.name, why: (e as Error).message || 'The photo could not be read.' });
       }
-      n += setMemberPhotos(items);
-      setDone(Math.min(i + 25, ready.length));
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    toast(`${plural(n, 'photo')} added. Keep the app open until the yellow bar clears.`);
+      finished++;
+      setDone(finished);
+    };
+    let next = 0;
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        while (next < todo.length) await one(todo[next++]!);
+      }),
+    );
+    setFailed(bad);
+    toast(`${plural(n, 'photo')} added${bad.length ? `, ${bad.length} failed (see the list)` : ''}.${DEMO ? '' : ' Keep the app open until the yellow bar clears.'}`);
     setBusy(false);
     setMatches(null);
   };
@@ -1087,6 +1100,14 @@ function PhotoImport() {
         }}
         aria-label="Choose member photos"
       />
+      {failed.length > 0 && (
+        <div class="stack">
+          <p class="due">
+            <strong>{plural(failed.length, 'photo')}</strong> could not be added. Add these again: {failed.slice(0, 20).map((f) => `${f.name} (${f.why})`).join('; ')}
+            {failed.length > 20 && ` and ${failed.length - 20} more`}
+          </p>
+        </div>
+      )}
       {matches && (
         <div class="stack">
           <Check label="Also replace photos members already have" checked={replace} onChange={setReplace} />
