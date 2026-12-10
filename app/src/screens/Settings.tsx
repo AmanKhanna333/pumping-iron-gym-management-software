@@ -3,7 +3,7 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, uploadPhoto, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, addRenewals, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, addRenewals, applyPaymentHistory, type HistoryRow, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
@@ -609,6 +609,88 @@ function FixNumbers() {
   );
 }
 
+/** Brings in the old software's payment history from a prepared file, so sales match month by month. */
+function PaymentHistory() {
+  const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  const [bad, setBad] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const read = async (file: File) => {
+    const table = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
+    const head = (table[0] ?? []).map((h) => h.trim().toLowerCase());
+    const c = (n: string) => head.indexOf(n);
+    const out: HistoryRow[] = [];
+    let skipped = 0;
+    for (const r of table.slice(1)) {
+      const action = (r[c('action')] ?? '').trim();
+      const date = (r[c('date')] ?? '').trim();
+      const amount = Number((r[c('amount')] ?? '').replace(/\D/g, ''));
+      const method = (r[c('method')] ?? '').trim().toLowerCase();
+      if (!['date', 'split', 'splitadd', 'add'].includes(action) || !/^\d{4}-\d\d-\d\d$/.test(date) || !(amount > 0)) {
+        skipped++;
+        continue;
+      }
+      out.push({
+        action: action as HistoryRow['action'],
+        receipt: (r[c('receipt')] ?? '').trim() || undefined,
+        memberId: (r[c('member id')] ?? '').trim() || undefined,
+        date,
+        amount,
+        method: method === 'upi' || method === 'card' ? method : 'cash',
+        invoice: (r[c('invoice')] ?? '').trim(),
+        label: (r[c('label')] ?? '').trim() || 'Old plan (old software)',
+      });
+    }
+    setBad(skipped);
+    setRows(out);
+  };
+
+  const n = (a: string) => rows?.filter((r) => r.action === a).length ?? 0;
+  return (
+    <Section title="Import old payment history">
+      <p class="small">
+        For the file made for you from the old software. It sets the real day of payments that were imported earlier, and adds the older payments that are missing, without plans, so dues and plan dates do not change. Importing the same file twice does nothing.
+      </p>
+      <input
+        type="file"
+        accept=".csv,text/csv"
+        disabled={busy}
+        onChange={(e) => {
+          const el = e.currentTarget as HTMLInputElement;
+          const f = el.files?.[0];
+          if (f) void read(f);
+          el.value = '';
+        }}
+        aria-label="Choose the payment history file"
+      />
+      {rows && (
+        <div class="stack">
+          <p>
+            <strong>{n('date')}</strong> dates to set, <strong>{n('split') + n('splitadd')}</strong> payments to split, <strong>{n('add')}</strong> old payments to add
+            {bad > 0 && <>, {bad} unreadable rows skipped</>}.
+          </p>
+          <div>
+            <button
+              class="btn btn--primary"
+              type="button"
+              disabled={busy || !rows.length}
+              onClick={() => {
+                setBusy(true);
+                const r = applyPaymentHistory(rows);
+                toast(`${r.dated} dates set, ${r.split} split, ${r.added} payments added${r.skipped ? `, ${r.skipped} already done or not found` : ''}. Keep the app open until the yellow bar clears.`);
+                setRows(null);
+                setBusy(false);
+              }}
+            >
+              Import {rows.length} rows
+            </button>
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function DataSettings() {
   const d = db.value!;
   const [text, setText] = useState('');
@@ -819,6 +901,7 @@ function DataSettings() {
       <LinkKeys />
       <PhotoImport />
       <FixNumbers />
+      <PaymentHistory />
       <ExportData />
 
       {!DEMO && <History />}

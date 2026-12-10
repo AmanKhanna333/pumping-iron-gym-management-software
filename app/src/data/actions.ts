@@ -682,6 +682,76 @@ export function editPayment(id: string, patch: { date?: ISODate; amount?: number
   });
 }
 
+export interface HistoryRow {
+  action: 'date' | 'split' | 'splitadd' | 'add';
+  receipt?: string;
+  memberId?: string;
+  date: ISODate;
+  amount: number;
+  method: PayMode;
+  invoice: string;
+  label: string;
+}
+
+/**
+ * Brings the old software's payment history in. `date` and `split` correct payments that came from the first import
+ * (the real day, or the real parts); `add` brings in old payments that are not in PI Desk at all, with no plan, so dues
+ * and plan dates stay as they are. The old software's invoice number is kept in each payment's note, and a
+ * second import of the same file does nothing.
+ */
+export function applyPaymentHistory(rows: HistoryRow[]): { dated: number; split: number; added: number; skipped: number } {
+  return commit((d) => {
+    const out = { dated: 0, split: 0, added: 0, skipped: 0 };
+    const byReceipt = new Map(d.payments.map((p) => [p.receiptNo, p]));
+    // The old software's invoice number is kept in the note, so the same file can be imported twice safely.
+    const done = new Set(d.payments.map((p) => /old software invoice (\S+)/i.exec(p.note ?? '')?.[1]).filter(Boolean) as string[]);
+    const nextNo = () => `${d.settings.receiptPrefix}${String(d.settings.nextReceipt++).padStart(4, '0')}`;
+    const origin = new Map<string, Payment>();
+    for (const r of rows) {
+      if (r.action === 'date' || r.action === 'split') {
+        const p = r.receipt ? byReceipt.get(r.receipt) : undefined;
+        if (!p) { out.skipped++; continue; }
+        if (r.action === 'split') origin.set(r.receipt!, { ...p });
+        const was = `${p.date}, ₹${p.amount}`;
+        if (p.date === r.date && p.amount === r.amount) { out.skipped++; continue; }
+        p.date = r.date;
+        p.amount = r.amount;
+        p.note = [p.note, `Set from the old software (was ${was})`].filter(Boolean).join('. ');
+        delete p.receiptUrl;
+        if (r.action === 'date') out.dated++; else out.split++;
+      } else if (r.action === 'splitadd') {
+        const o = r.receipt ? origin.get(r.receipt) ?? byReceipt.get(r.receipt) : undefined;
+        if (!o || done.has(r.invoice)) { out.skipped++; continue; }
+        const q: Payment = { ...o, id: uid(), receiptNo: nextNo(), amount: r.amount, date: r.date, mode: r.method, at: nowISO(), by: byName(), note: `Part of a payment, from the old software. Old software invoice ${r.invoice}`, receiptUrl: undefined };
+        delete q.receiptUrl;
+        d.payments.push(q);
+        done.add(r.invoice);
+        out.added++;
+      } else {
+        const m = d.members.find((x) => x.id === r.memberId);
+        if (!m || done.has(r.invoice)) { out.skipped++; continue; }
+        const q: Payment = {
+          id: uid(),
+          receiptNo: nextNo(),
+          memberId: m.id,
+          payerName: m.name,
+          for: { kind: 'other', label: r.label },
+          amount: r.amount,
+          mode: r.method,
+          at: nowISO(),
+          date: r.date,
+          by: byName(),
+          note: `Old payment, from the old software. Old software invoice ${r.invoice}`,
+        };
+        d.payments.push(q);
+        done.add(r.invoice);
+        out.added++;
+      }
+    }
+    return out;
+  });
+}
+
 /** Owner only: deletes one payment, and leaves a note on the member saying what it was. */
 export function deletePayment(id: string) {
   commit((d) => {
