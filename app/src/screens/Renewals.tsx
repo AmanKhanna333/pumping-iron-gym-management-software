@@ -1,8 +1,9 @@
-import { db } from '../data/store';
-import { index, renewalStage, reminderSent, DUE_SOON_DAYS, type MemberView } from '../data/derive';
+import { useState } from 'preact/hooks';
+import { db, me } from '../data/store';
+import { index, balanceOf, renewalStage, reminderSent, DUE_SOON_DAYS, type MemberView } from '../data/derive';
 import { dueByOf } from '../data/notices';
-import { markReminder } from '../data/actions';
-import { Page, Avatar, Empty, WaButton } from '../ui/kit';
+import { markReminder, clearDues } from '../data/actions';
+import { Page, Avatar, Empty, WaButton, Sheet, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { href, path, match, go } from '../router';
 import { daysBetween, fmtDay, isoDateOf, relDays, today } from '../lib/dates';
@@ -89,21 +90,54 @@ function RenewalRow({ v }: { v: MemberView }) {
   );
 }
 
+type DueSort = 'oldest' | 'newest' | 'biggest';
+const OLD_DAYS = 90;
+
 export function Dues() {
   const d = db.value!;
   const day = today();
-  // Late first, then by the promised date, then the rest by amount.
-  const rows = index(d)
+  const owner = me.value?.role === 'owner';
+  const [sort, setSort] = useState<DueSort>('oldest');
+  const [onlyOld, setOnlyOld] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  // Each member's oldest unpaid plan decides how old the due is.
+  const all = index(d)
     .list.filter((v) => v.balance > 0)
-    .map((v) => ({ v, by: dueByOf(d, v) }))
-    .sort((a, b) => (a.by ?? '9999').localeCompare(b.by ?? '9999') || b.v.balance - a.v.balance)
-    .map((x) => x.v);
-  const total = rows.reduce((s, v) => s + v.balance, 0);
+    .map((v) => {
+      const owing = v.memberships.filter((ms) => balanceOf(d, ms) > 0).sort((a, b) => a.start.localeCompare(b.start));
+      const since = owing[0]?.start ?? v.current?.start ?? day;
+      return { v, since, age: daysBetween(since, day), ids: owing.filter((ms) => daysBetween(ms.start, day) > OLD_DAYS).map((ms) => ms.id) };
+    });
+  const old = all.filter((x) => x.age > OLD_DAYS);
+  const oldAmount = all.reduce((s, x) => s + x.v.memberships.filter((ms) => x.ids.includes(ms.id)).reduce((a, ms) => a + balanceOf(d, ms), 0), 0);
+  const rows = (onlyOld ? old : all).sort((a, b) =>
+    sort === 'biggest' ? b.v.balance - a.v.balance : sort === 'newest' ? a.since.localeCompare(b.since) * -1 : a.since.localeCompare(b.since),
+  );
+  const total = rows.reduce((s, x) => s + x.v.balance, 0);
   return (
-    <Page title="Dues" sub={rows.length ? `${plural(rows.length, 'member')} owe ${rupees(total)}` : 'Nothing pending'}>
+    <Page title="Dues" sub={all.length ? `${plural(rows.length, 'member')} owe ${rupees(total)}` : 'Nothing pending'}>
+      {all.length > 0 && (
+        <div class="stack">
+          <div class="chips" role="group" aria-label="Order">
+            {([['oldest', 'Oldest first'], ['newest', 'Newest first'], ['biggest', 'Biggest amount']] as [DueSort, string][]).map(([id, label]) => (
+              <button type="button" class="chip" aria-pressed={sort === id} onClick={() => setSort(id)}>
+                {label}
+              </button>
+            ))}
+            <button type="button" class="chip" aria-pressed={onlyOld} onClick={() => setOnlyOld(!onlyOld)}>
+              3 months or older<span class="count">{old.length}</span>
+            </button>
+          </div>
+          {owner && old.length > 0 && (
+            <button type="button" class="btn btn--sm" onClick={() => setClearing(true)}>
+              Clear dues older than 3 months ({old.length}, {rupees(oldAmount)})
+            </button>
+          )}
+        </div>
+      )}
       {rows.length ? (
         <div class="list">
-          {rows.map((v) => (
+          {rows.map(({ v, since }) => (
             <div class="item item--stack item--alert">
               <Avatar member={v.member} />
               <a class="item__main" href={href(`/m/${v.member.id}`)} style={{ color: 'inherit', textDecoration: 'none' }}>
@@ -111,7 +145,7 @@ export function Dues() {
                   {v.member.name}
                 </span>
                 <span class="item__sub" style={{ display: 'block' }}>
-                  <span class="due num">{rupees(v.balance)}</span> due on {v.current?.planName ?? 'their plan'}
+                  <span class="due num">{rupees(v.balance)}</span> due on {v.current?.planName ?? 'their plan'}, plan from {fmtDay(since)}
                   {(() => {
                     const by = dueByOf(d, v);
                     if (!by) return null;
@@ -134,8 +168,29 @@ export function Dues() {
           ))}
         </div>
       ) : (
-        <Empty>Everyone has paid in full.</Empty>
+        <Empty>{all.length ? 'No dues older than 3 months.' : 'Everyone has paid in full.'}</Empty>
       )}
+      <Sheet open={clearing} title="Clear old dues?" onClose={() => setClearing(false)}>
+        <p>
+          This clears {rupees(oldAmount)} still owed on plans that started more than 3 months ago ({plural(old.length, 'member')}). Each plan's price comes down to what was paid, and a note is left on the member. Money already received stays in the sales.
+        </p>
+        <div class="row">
+          <button type="button" class="btn" onClick={() => setClearing(false)}>
+            Keep them
+          </button>
+          <button
+            type="button"
+            class="btn btn--danger"
+            onClick={() => {
+              const r = clearDues(old.flatMap((x) => x.ids));
+              setClearing(false);
+              toast(`Cleared ${rupees(r.amount)} on ${plural(r.cleared, 'plan')}`);
+            }}
+          >
+            Clear {rupees(oldAmount)}
+          </button>
+        </div>
+      </Sheet>
     </Page>
   );
 }

@@ -6,7 +6,7 @@ import { deleteMemberHere } from '../data/actions';
 import { DeleteSheet } from './MemberProfile';
 import { deleteMemberCloud } from '../data/cloud';
 import { Icon } from '../ui/Icon';
-import { href, path, match, go } from '../router';
+import { href, path, match, go, memberSearch } from '../router';
 import { fmtDay } from '../lib/dates';
 import { cleanPhone, plural, rupees } from '../lib/format';
 
@@ -30,7 +30,8 @@ export function Members() {
   const d = db.value!;
   const money = can(me.value!.role, 'money');
   const params = match('/members', path.value) ?? {};
-  const [q, setQ] = useState('');
+  const q = memberSearch.value;
+  const setQ = (v: string) => (memberSearch.value = v);
   const filter = (params.filter as Filter) || 'all';
   const setFilter = (f: Filter) => go(f === 'all' ? '/members' : `/members?filter=${f}`, true);
   const { list } = index(d);

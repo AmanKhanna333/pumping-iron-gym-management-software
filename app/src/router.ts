@@ -5,9 +5,28 @@ const read = () => location.hash.replace(/^#/, '') || '/';
 export const path = signal(read());
 let depth = 0;
 
+/** The Members search box, kept so Back from a member card returns to the same search. */
+export const memberSearch = signal('');
+const scrolls = new Map<string, number>();
+let popped = false;
+let last = path.value;
+addEventListener('popstate', () => {
+  popped = true;
+});
 addEventListener('hashchange', () => {
+  const was = last;
+  scrolls.set(was.split('?')[0]!, window.scrollY);
   path.value = read();
-  window.scrollTo(0, 0);
+  last = path.value;
+  const base = last.split('?')[0]!;
+  const back = popped;
+  popped = false;
+  if (!back && base === '/members') memberSearch.value = '';
+  const y = back ? scrolls.get(base) : undefined;
+  if (y) {
+    // Wait for the page to draw, then put it back where it was.
+    for (const ms of [0, 60, 200]) setTimeout(() => window.scrollTo(0, y), ms);
+  } else window.scrollTo(0, 0);
 });
 
 export const href = (p: string) => `#${p}`;

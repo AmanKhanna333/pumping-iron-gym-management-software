@@ -779,6 +779,30 @@ export function removePlan(membershipId: string): number {
   });
 }
 
+/** Owner only: clears the unpaid balance on the given plans (the price comes down to what was paid) and notes it on each member. */
+export function clearDues(membershipIds: string[]): { cleared: number; amount: number } {
+  return commit((d) => {
+    let cleared = 0;
+    let amount = 0;
+    for (const id of membershipIds) {
+      const ms = d.memberships.find((x) => x.id === id);
+      if (!ms) continue;
+      const paid = d.payments.filter((p) => p.for.kind === 'plan' && p.for.refId === id).reduce((a, p) => a + p.amount, 0);
+      const owed = ms.price - paid;
+      if (owed <= 0) continue;
+      ms.price = paid;
+      delete ms.dueBy;
+      cleared++;
+      amount += owed;
+      d.members.find((m) => m.id === ms.memberId)?.notes.unshift({
+        id: uid(), at: nowISO(), by: byName(),
+        text: `₹${owed} still owed on ${ms.planName} (${ms.start}) was cleared by ${byName()}.`,
+      });
+    }
+    return { cleared, amount };
+  });
+}
+
 /** Sets a member's phone number. Says why if it cannot. */
 export function setMemberPhone(id: string, phone: string): 'ok' | 'invalid' | 'taken' {
   const p = cleanPhone(phone);
