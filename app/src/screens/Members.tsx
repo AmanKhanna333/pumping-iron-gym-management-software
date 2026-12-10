@@ -13,9 +13,9 @@ import { cleanPhone, plural, rupees } from '../lib/format';
 type Filter = 'all' | 'active' | 'expiring' | 'expired' | 'paused' | 'owing' | 'nophone' | 'morning' | 'evening';
 
 const FILTERS: { id: Filter; label: string; money?: boolean; test: (v: MemberView) => boolean }[] = [
-  { id: 'all', label: 'All', test: () => true },
-  { id: 'active', label: 'Active', test: (v) => v.status === 'active' },
+  { id: 'active', label: 'Active', test: (v) => v.status === 'active' || v.status === 'expiring' },
   { id: 'expiring', label: 'Ends soon', test: (v) => v.status === 'expiring' },
+  { id: 'all', label: 'All', test: () => true },
   { id: 'expired', label: 'Expired', test: (v) => v.status === 'expired' || v.status === 'noplan' },
   { id: 'paused', label: 'Paused', test: (v) => v.status === 'paused' },
   { id: 'owing', label: 'Owes money', money: true, test: (v) => v.balance > 0 },
@@ -24,7 +24,7 @@ const FILTERS: { id: Filter; label: string; money?: boolean; test: (v: MemberVie
   { id: 'evening', label: 'Evening batch', test: (v) => v.member.batch === 'evening' },
 ];
 
-const MAIN: Filter[] = ['all', 'active', 'expiring'];
+const MAIN: Filter[] = ['active', 'expiring', 'all'];
 
 export function Members() {
   const d = db.value!;
@@ -32,8 +32,10 @@ export function Members() {
   const params = match('/members', path.value) ?? {};
   const q = memberSearch.value;
   const setQ = (v: string) => (memberSearch.value = v);
-  const filter = (params.filter as Filter) || 'all';
-  const setFilter = (f: Filter) => go(f === 'all' ? '/members' : `/members?filter=${f}`, true);
+  // Opens on current members. Typing a search looks through everyone, so a lapsed member is still found.
+  const chosen = (params.filter as Filter) || 'active';
+  const filter: Filter = !params.filter && q.trim() ? 'all' : chosen;
+  const setFilter = (f: Filter) => go(f === 'active' ? '/members' : `/members?filter=${f}`, true);
   const { list } = index(d);
   const filters = FILTERS.filter((f) => !f.money || money);
   const owner = me.value!.role === 'owner';
