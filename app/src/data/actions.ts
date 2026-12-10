@@ -412,6 +412,8 @@ export interface ImportRow {
   /** The last day of the plan, when it differs from start + the plan's months (extra months given, a freeze). */
   end?: ISODate;
   paid?: number;
+  /** The day the money was taken, when it differs from the plan's start day. */
+  paidOn?: ISODate;
   /** What this member owes for the plan, when it is not the plan's usual price (an old or special price). */
   price?: number;
   gender?: 'male' | 'female' | 'other';
@@ -467,7 +469,7 @@ export function importMembers(rows: ImportRow[]): number {
             amount: Math.min(r.paid, ms.price),
             mode: 'cash',
             at: nowISO(),
-            date: r.start,
+            date: r.paidOn ?? r.start,
             by: byName(),
             note: 'Imported from the register',
           });
@@ -475,6 +477,52 @@ export function importMembers(rows: ImportRow[]): number {
       }
     }
     return rows.length;
+  });
+}
+
+/** Adds a new plan (and the payment taken on it) to members who already exist: renewals made in the old software. */
+export function addRenewals(rows: (ImportRow & { memberId: string })[]): number {
+  return commit((d) => {
+    let n = 0;
+    for (const r of rows) {
+      const m = d.members.find((x) => x.id === r.memberId);
+      const plan = r.planId ? d.plans.find((p) => p.id === r.planId) : undefined;
+      if (!m || !plan || !r.start) continue;
+      if (d.memberships.some((x) => x.memberId === m.id && x.start === r.start)) continue;
+      const ms: Membership = {
+        id: uid(),
+        memberId: m.id,
+        planId: plan.id,
+        planName: plan.name,
+        months: plan.months,
+        listPrice: plan.price,
+        price: priceFor(r, plan.price),
+        discount: discountFor(plan.price, priceFor(r, plan.price)),
+        start: r.start,
+        end: r.end && r.end >= r.start ? r.end : planEnd(r.start, plan.months),
+        pauses: [],
+        createdAt: nowISO(),
+        createdBy: byName(),
+      };
+      d.memberships.push(ms);
+      if (r.paid && r.paid > 0) {
+        d.payments.push({
+          id: uid(),
+          receiptNo: `${d.settings.receiptPrefix}${String(d.settings.nextReceipt++).padStart(4, '0')}`,
+          memberId: m.id,
+          payerName: m.name,
+          for: { kind: 'plan', refId: ms.id, label: `${plan.name} plan` },
+          amount: Math.min(r.paid, ms.price),
+          mode: 'cash',
+          at: nowISO(),
+          date: r.paidOn ?? r.start,
+          by: byName(),
+          note: 'Added from the old software',
+        });
+      }
+      n++;
+    }
+    return n;
   });
 }
 

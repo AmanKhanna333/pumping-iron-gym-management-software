@@ -3,7 +3,7 @@ import { db, resetSample, signOut, DEMO } from '../data/store';
 import { saveStaffLogin, changeHistory, uploadPhoto, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
+import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, addRenewals, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
 import { Page, Section, Field, Choice, Check, Sheet, Empty, toast, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DEFAULT_TEMPLATES, TEMPLATE_LABELS } from '../data/defaults';
@@ -612,10 +612,11 @@ function FixNumbers() {
 function DataSettings() {
   const d = db.value!;
   const [text, setText] = useState('');
-  const [rows, setRows] = useState<(ImportRow & { problem?: string; update?: boolean })[] | null>(null);
+  const [rows, setRows] = useState<(ImportRow & { problem?: string; update?: boolean; memberId?: string })[] | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [update, setUpdate] = useState(false);
   const [noPhone, setNoPhone] = useState(false);
+  const [renew, setRenew] = useState(false);
 
   const read = (csv: string) => {
     const table = parseCsv(csv);
@@ -627,7 +628,8 @@ function DataSettings() {
     const cPlan = col('plan');
     const cStart = col('start');
     const cEnd = col('end', 'expiry');
-    const cPaid = col('paid', 'amount');
+    const cPaidOn = header.findIndex((h) => h === 'paid on' || h.includes('payment date'));
+    const cPaid = header.findIndex((h) => (h.includes('paid') && !h.includes('paid on')) || h.includes('amount'));
     const cBatch = col('batch', 'time');
     const cGender = col('gender');
     const cJoined = col('joined', 'member added');
@@ -646,13 +648,14 @@ function DataSettings() {
         const start = parseLooseDate(r[cStart] ?? '') ?? undefined;
         const batchText = (r[cBatch] ?? '').toLowerCase();
         const batch: Batch = batchText.startsWith('e') ? 'evening' : batchText.startsWith('m') ? 'morning' : 'any';
-        const row: ImportRow & { problem?: string; update?: boolean } = {
+        const row: ImportRow & { problem?: string; update?: boolean; memberId?: string } = {
           name: unmangle(r[cName] ?? ''),
           phone,
           planId: plan?.id,
           start,
           end: parseLooseDate(r[cEnd] ?? '') ?? undefined,
           paid: Number((r[cPaid] ?? '').replace(/\D/g, '')) || undefined,
+          paidOn: cPaidOn >= 0 ? parseLooseDate(r[cPaidOn] ?? '') ?? undefined : undefined,
           price: Number((r[cPrice] ?? '').replace(/\D/g, '')) || undefined,
           gender: /^f/i.test(r[cGender] ?? '') ? 'female' : /^m/i.test(r[cGender] ?? '') ? 'male' : undefined,
           joined: parseLooseDate(r[cJoined] ?? '') ?? undefined,
@@ -663,6 +666,13 @@ function DataSettings() {
         else if (phone && seenHere.has(key(phone, row.name))) row.problem = 'Same phone number twice in this list';
         else if (!phone && !noPhone) row.problem = 'No phone number (tick the box above to add these)';
         else if (phone && !validPhone(phone)) row.problem = 'Phone is not 10 digits';
+        else if (renew && phone && holders(phone).length) {
+          const em = holders(phone).find((x) => normName(x.name) === normName(row.name));
+          if (!em) row.problem = `Same number, different name (${holders(phone)[0]!.name}): make the name match`;
+          else if (!plan || !start) row.problem = 'Needs a plan and start date to renew';
+          else if (d.memberships.some((x) => x.memberId === em.id && x.start === start)) row.problem = 'Already has a plan starting that day';
+          else row.memberId = em.id;
+        }
         else if (phone && (existing.has(key(phone, row.name)) || (update && holders(phone).length === 1))) {
           const em = holders(phone).find((x) => normName(x.name) === normName(row.name)) ?? holders(phone)[0];
           if (!update) row.problem = 'Already a member';
@@ -673,14 +683,15 @@ function DataSettings() {
         else if (!phone && row.end && d.members.some((m) => !m.phone && normName(m.name) === normName(row.name) && lastEndOf(d, m.id) === row.end)) row.problem = 'Already a member (same name and end date)';
         else if (r[cPlan] && !plan) row.problem = `Unknown plan "${r[cPlan]}"`;
         else if (r[cStart] && !start) row.problem = 'Start date not readable';
-        if (!row.problem && phone) seenHere.add(key(phone, row.name));
+        if (!row.problem && phone && !row.memberId) seenHere.add(key(phone, row.name));
         return row;
       }),
     );
   };
 
   const good = rows?.filter((r) => !r.problem) ?? [];
-  const toAdd = good.filter((r) => !r.update);
+  const toRenew = good.filter((r) => r.memberId);
+  const toAdd = good.filter((r) => !r.update && !r.memberId);
   const toUpdate = good.filter((r) => r.update);
   return (
     <div class="stack">
@@ -721,6 +732,19 @@ function DataSettings() {
         <label class="row" style={{ gap: '8px', alignItems: 'flex-start' }}>
           <input
             type="checkbox"
+            checked={renew}
+            onChange={(e) => {
+              setRenew((e.currentTarget as HTMLInputElement).checked);
+              setRows(null);
+            }}
+          />
+          <span class="small">
+            Renewals: add each row as a new plan to the member who already has this phone number and name (a renewal made in the old software). Use an extra column "Paid on" for the day the money was taken.
+          </span>
+        </label>
+        <label class="row" style={{ gap: '8px', alignItems: 'flex-start' }}>
+          <input
+            type="checkbox"
             checked={noPhone}
             onChange={(e) => {
               setNoPhone((e.currentTarget as HTMLInputElement).checked);
@@ -742,7 +766,7 @@ function DataSettings() {
         {rows && (
           <div class="stack">
             <p>
-              <strong>{plural(good.length, 'member')}</strong> ready ({toAdd.length} to add, {toUpdate.length} to correct)
+              <strong>{plural(good.length, 'member')}</strong> ready ({toAdd.length} to add, {toRenew.length} to renew, {toUpdate.length} to correct)
               {rows.length - good.length > 0 && <>, {plural(rows.length - good.length, 'row')} skipped (see below)</>}.
             </p>
             <div class="table-wrap" tabIndex={0} role="region" aria-label="Rows to import">
@@ -765,7 +789,7 @@ function DataSettings() {
                       <td>{d.plans.find((p) => p.id === r.planId)?.name ?? ''}</td>
                       <td>{r.start ?? ''}</td>
                       <td class="r">{r.paid ? rupees(r.paid) : ''}</td>
-                      <td class={r.problem ? 'due' : ''}>{r.problem ?? (r.update ? 'Will correct' : 'OK')}</td>
+                      <td class={r.problem ? 'due' : ''}>{r.problem ?? (r.update ? 'Will correct' : r.memberId ? 'Will renew' : 'OK')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -779,12 +803,13 @@ function DataSettings() {
                 onClick={() => {
                   const n = importMembers(toAdd);
                   const u = updateImportedMembers(toUpdate);
-                  toast(`${plural(n, 'member')} added${u ? `, ${plural(u, 'member')} corrected` : ''}`);
+                  const rn = addRenewals(toRenew as (ImportRow & { memberId: string })[]);
+                  toast(`${plural(n, 'member')} added${rn ? `, ${plural(rn, 'renewal')} added` : ''}${u ? `, ${plural(u, 'member')} corrected` : ''}`);
                   setText('');
                   setRows(null);
                 }}
               >
-                Import {plural(toAdd.length, 'member')}{toUpdate.length ? ` and correct ${toUpdate.length}` : ''}
+                Import {plural(toAdd.length, 'member')}{toRenew.length ? `, renew ${toRenew.length}` : ''}{toUpdate.length ? ` and correct ${toUpdate.length}` : ''}
               </button>
             </div>
           </div>
