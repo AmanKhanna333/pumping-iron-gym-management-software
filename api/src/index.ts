@@ -17,7 +17,8 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
+import * as webpush from 'web-push';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   CognitoIdentityProviderClient,
@@ -81,6 +82,8 @@ const reply = (statusCode: number, body: unknown) => ({
 });
 
 export async function handler(event: Event) {
+  // The evening timer: not a web request, so there is no login to check.
+  if ((event as { job?: string }).job === 'renewal-alert') return runRenewalAlert();
   try {
     const method = event.requestContext?.http?.method ?? 'GET';
     const path = '/' + (event.rawPath ?? '/').split('/').filter(Boolean).filter((p) => p !== 'api').join('/');
@@ -107,6 +110,14 @@ export async function handler(event: Event) {
         return reply(200, await deleteMember(who, body));
       case 'POST /festival-calendar':
         return reply(200, await checkCalendar(who));
+      case 'GET /push/key':
+        return reply(200, { key: (await vapid()).publicKey });
+      case 'POST /push/subscribe':
+        return reply(200, await pushSubscribe(who, body));
+      case 'POST /push/unsubscribe':
+        return reply(200, await pushUnsubscribe(body));
+      case 'POST /push/test':
+        return reply(200, await pushTest(who, body));
     }
     return reply(404, { error: `No such address: ${method} ${path}` });
   } catch (e) {
@@ -699,4 +710,107 @@ async function audit(who: Caller) {
   const [now, prev] = monthsBack(2);
   const items = [...(await queryAll(`audit#${now}`)), ...(await queryAll(`audit#${prev}`))];
   return { entries: items.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 300) };
+}
+
+
+/* ---------- Phone alerts: "N plans end tomorrow", sent every evening ---------- */
+
+interface PushSub {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** The server's own push key pair, made the first time it is needed and kept in the table (never in the app or in chat). */
+async function vapid(): Promise<{ publicKey: string; privateKey: string }> {
+  const saved = (await getItem('push', 'vapid')) as { publicKey: string; privateKey: string } | undefined;
+  if (saved) return saved;
+  const keys = webpush.generateVAPIDKeys();
+  await putItem('push', 'vapid', keys, 'system');
+  return keys;
+}
+
+const subKey = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex').slice(0, 40);
+
+function checkSub(body: Rec): PushSub {
+  const sub = body.subscription as PushSub | undefined;
+  if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) throw new HttpError(400, 'This phone sent an incomplete alert address.');
+  return { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+}
+
+async function pushSubscribe(who: Caller, body: Rec) {
+  await loadMe(who);
+  const sub = checkSub(body);
+  await putItem('pushsub', subKey(sub.endpoint), { ...sub, staffId: who.sub, at: new Date().toISOString() }, who.username);
+  return { ok: true };
+}
+
+async function pushUnsubscribe(body: Rec) {
+  const sub = checkSub(body);
+  await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: 'pushsub', sk: subKey(sub.endpoint) } }));
+  return { ok: true };
+}
+
+async function configurePush() {
+  const k = await vapid();
+  webpush.setVapidDetails(process.env.PUSH_SUBJECT || 'mailto:alerts@pumpingirongym.com', k.publicKey, k.privateKey);
+}
+
+/** Sends one notification to every saved phone (or just one). Dead addresses are removed. Returns how many were delivered. */
+async function sendPush(payload: Rec, only?: string): Promise<number> {
+  await configurePush();
+  const subs = (await queryAll('pushsub')) as (PushSub & { staffId: string })[];
+  let sent = 0;
+  await Promise.all(
+    subs
+      .filter((s) => !only || s.endpoint === only)
+      .map(async (s) => {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600, urgency: 'high' });
+          sent++;
+        } catch (e) {
+          const code = (e as { statusCode?: number }).statusCode;
+          if (code === 404 || code === 410) await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: 'pushsub', sk: subKey(s.endpoint) } }));
+          else console.error('push failed', code);
+        }
+      }),
+  );
+  return sent;
+}
+
+async function pushTest(who: Caller, body: Rec) {
+  await loadMe(who);
+  const sub = checkSub(body);
+  const sent = await sendPush({ title: 'Pumping Iron Desk', body: 'Alerts are on for this phone.', url: '#/renewals' }, sub.endpoint);
+  if (!sent) throw new HttpError(404, 'This phone is not switched on for alerts yet. Turn it off and on again.');
+  return { ok: true };
+}
+
+/** Today's date in India (the gym's day), as YYYY-MM-DD. */
+const istDay = (plusDays = 0) => new Date(Date.now() + 5.5 * 3600_000 + plusDays * 86_400_000).toISOString().slice(0, 10);
+
+/** Members whose last plan ends on the given day and who have not renewed (no later plan). */
+async function endingOn(day: string): Promise<number> {
+  const [members, memberships] = await Promise.all([queryAll('member'), queryAll('membership')]);
+  const alive = new Set(members.map((m) => m.id));
+  const last = new Map<string, string>();
+  for (const ms of memberships) {
+    if (!alive.has(ms.memberId)) continue;
+    const e = String(ms.end ?? '');
+    if (e > (last.get(ms.memberId) ?? '')) last.set(ms.memberId, e);
+  }
+  let n = 0;
+  for (const e of last.values()) if (e === day) n++;
+  return n;
+}
+
+async function runRenewalAlert() {
+  const n = await endingOn(istDay(1));
+  if (!n) return { sent: 0, ending: 0 };
+  const sent = await sendPush({
+    title: 'Renewals due tomorrow',
+    body: n === 1 ? '1 plan ends tomorrow. Renew or remind them.' : `${n} plans end tomorrow. Renew or remind them.`,
+    url: '#/renewals?tab=soon',
+  });
+  console.log(`renewal alert: ${n} ending tomorrow, sent to ${sent} phones`);
+  return { sent, ending: n };
 }

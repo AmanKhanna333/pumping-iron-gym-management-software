@@ -523,3 +523,46 @@ export interface AuditEntry {
 export async function changeHistory(): Promise<AuditEntry[]> {
   return (await api<{ entries: AuditEntry[] }>('GET', '/audit')).entries;
 }
+
+
+/* ---------- Phone alerts ---------- */
+
+const b64ToBytes = (b64: string) => {
+  const raw = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+};
+
+export const alertsSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+/** This phone's current alert address, if it has one. */
+async function currentSub(): Promise<PushSubscription | null> {
+  if (!alertsSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
+  return (await reg?.pushManager.getSubscription()) ?? null;
+}
+
+export const alertsOn = async () => Notification.permission === 'granted' && !!(await currentSub());
+
+/** Asks this phone for permission and registers it for the evening renewal alert. */
+export async function turnAlertsOn(): Promise<void> {
+  if (!alertsSupported()) throw new ApiError(0, 'This phone or browser cannot show alerts.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new ApiError(0, 'Alerts are blocked for this app. Allow notifications in the phone settings, then try again.');
+  const reg = await navigator.serviceWorker.ready;
+  const { key } = await api<{ key: string }>('GET', '/push/key');
+  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) }));
+  await api('POST', '/push/subscribe', { subscription: sub.toJSON() });
+}
+
+export async function turnAlertsOff(): Promise<void> {
+  const sub = await currentSub();
+  if (!sub) return;
+  await api('POST', '/push/unsubscribe', { subscription: sub.toJSON() }).catch(() => undefined);
+  await sub.unsubscribe();
+}
+
+export async function sendTestAlert(): Promise<void> {
+  const sub = await currentSub();
+  if (!sub) throw new ApiError(0, 'Alerts are not on for this phone.');
+  await api('POST', '/push/test', { subscription: sub.toJSON() });
+}

@@ -55,3 +55,40 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') event.respondWith(freshFirst(request));
   else if (url.pathname.startsWith(`${BASE}assets/`)) event.respondWith(savedFirst(request));
 });
+
+// Alerts from the server (for example "3 plans end tomorrow"). Only a count is shown: no names, no amounts.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Pumping Iron Desk', {
+      body: data.body || '',
+      icon: `${BASE}icon-192.png`,
+      badge: `${BASE}icon-192.png`,
+      tag: 'renewals',
+      data: { url: data.url || '#/renewals' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = BASE + (event.notification.data?.url || '#/renewals');
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const c of open) {
+        if (new URL(c.url).pathname.startsWith(BASE)) {
+          await c.focus();
+          c.navigate?.(target).catch(() => undefined);
+          return;
+        }
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});

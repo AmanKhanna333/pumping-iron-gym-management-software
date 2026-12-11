@@ -10,6 +10,7 @@ import { NoticeBell, NoticeSheet } from './Notices';
 import { theme, toggleTheme } from '../lib/theme';
 import { InstallItem } from './Install';
 import { PasswordSheet } from './PasswordSheet';
+import { AlertsSheet } from './AlertsSheet';
 import { today } from '../lib/dates';
 import type { Role } from '../data/types';
 
@@ -67,6 +68,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const [more, setMore] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [password, setPassword] = useState(false);
+  const [alerts, setAlerts] = useState(false);
   const switchUser = () => {
     setMore(false);
     if (DEMO) return signOut();
@@ -111,6 +113,11 @@ export function Shell({ children }: { children: ComponentChildren }) {
           {!DEMO && (
             <button class="linkbtn small" type="button" onClick={() => setPassword(true)}>
               Change my password
+            </button>
+          )}
+          {!DEMO && (
+            <button class="linkbtn small" type="button" onClick={() => setAlerts(true)}>
+              Renewal alerts on this phone
             </button>
           )}
         </div>
@@ -183,6 +190,18 @@ export function Shell({ children }: { children: ComponentChildren }) {
             Change my password
           </button>
         )}
+        {!DEMO && (
+          <button
+            class="linkbtn"
+            type="button"
+            onClick={() => {
+              setMore(false);
+              setAlerts(true);
+            }}
+          >
+            Renewal alerts on this phone
+          </button>
+        )}
         {!DEMO && <SyncNote />}
         {db.value?.sample && <span class="demo-flag">Demo with sample data</span>}
       </Sheet>
@@ -208,6 +227,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
         </div>
       </Sheet>
       {!DEMO && <PasswordSheet open={password} onClose={() => setPassword(false)} />}
+      {!DEMO && <AlertsSheet open={alerts} onClose={() => setAlerts(false)} />}
       <NoticeSheet />
       <Toast />
     </div>
