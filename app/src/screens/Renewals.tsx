@@ -12,23 +12,27 @@ import { memberVars, memberWa, message } from '../lib/messages';
 import { telLink } from '../lib/whatsapp';
 import { TEMPLATE_LABELS } from '../data/defaults';
 
-type Tab = 'soon' | 'ended';
+type Tab = 'today' | 'soon' | 'ended';
 
 export function Renewals() {
   const d = db.value!;
-  const tab: Tab = (match('/renewals', path.value)?.tab as Tab) || 'soon';
+  const tab: Tab = (match('/renewals', path.value)?.tab as Tab) || 'today';
   const { list } = index(d);
-  const soon = list.filter((v) => v.daysLeft !== undefined && v.daysLeft >= 0 && v.daysLeft <= DUE_SOON_DAYS).sort((a, b) => a.daysLeft! - b.daysLeft!);
+  const today0 = list.filter((v) => v.daysLeft === 0);
+  const soon = list.filter((v) => v.daysLeft !== undefined && v.daysLeft >= 1 && v.daysLeft <= DUE_SOON_DAYS).sort((a, b) => a.daysLeft! - b.daysLeft!);
   const ended = list.filter((v) => v.daysLeft !== undefined && v.daysLeft < 0 && v.daysLeft >= -30).sort((a, b) => b.daysLeft! - a.daysLeft!);
-  const rows = tab === 'soon' ? soon : ended;
+  const rows = tab === 'today' ? today0 : tab === 'soon' ? soon : ended;
   return (
     <Page title="Renewals" sub="Remind on WhatsApp, then renew at the desk">
       <div class="tabs" role="tablist" aria-label="Renewals">
-        <button type="button" role="tab" class="tab" aria-selected={tab === 'soon'} onClick={() => go('/renewals', true)}>
-          Ending in {DUE_SOON_DAYS} days ({soon.length})
+        <button type="button" role="tab" class="tab" aria-selected={tab === 'today'} onClick={() => go('/renewals', true)}>
+          Ends today ({today0.length})
+        </button>
+        <button type="button" role="tab" class="tab" aria-selected={tab === 'soon'} onClick={() => go('/renewals?tab=soon', true)}>
+          Next {DUE_SOON_DAYS} days ({soon.length})
         </button>
         <button type="button" role="tab" class="tab" aria-selected={tab === 'ended'} onClick={() => go('/renewals?tab=ended', true)}>
-          Ended in the last 30 days ({ended.length})
+          Ended in last 30 days ({ended.length})
         </button>
       </div>
       {rows.length ? (
@@ -38,7 +42,7 @@ export function Renewals() {
           ))}
         </div>
       ) : (
-        <Empty>{tab === 'soon' ? `No plans end in the next ${DUE_SOON_DAYS} days.` : 'Nobody lapsed in the last 30 days.'}</Empty>
+        <Empty>{tab === 'today' ? 'No plans end today.' : tab === 'soon' ? `No plans end in the next ${DUE_SOON_DAYS} days.` : 'No plan ended in the last 30 days.'}</Empty>
       )}
       <p class="small muted">
         The message changes with the timing: 5 days before, 3 days before, on the last day, and after it ends. Edit the wording in Settings.

@@ -128,7 +128,7 @@ export function reminderSent(db: DB, v: MemberView, stage: TemplateKey) {
 export const STATUS_LABEL: Record<MemberStatus, string> = {
   active: 'Active',
   expiring: 'Ends soon',
-  expired: 'Expired',
+  expired: 'Ended',
   paused: 'Paused',
   noplan: 'No plan',
 };
