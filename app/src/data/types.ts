@@ -131,6 +131,8 @@ export interface Membership {
   pauses: Pause[];
   /** When the member promised to pay what's left, if they paid part of the price. */
   dueBy?: ISODate;
+  /** A comment on the plan, shown in the plan list. */
+  note?: string;
   createdAt: string;
   createdBy: string;
 }

@@ -779,6 +779,28 @@ export function removePlan(membershipId: string): number {
   });
 }
 
+/** Owner only: changes a plan's name, expiry date, discount and comment. The note on the member says what it was before. */
+export function editPlan(id: string, patch: { name: string; end: ISODate; discount: { mode: 'percent' | 'amount'; value: number } | null; comment: string }) {
+  commit((d) => {
+    const ms = d.memberships.find((x) => x.id === id);
+    if (!ms) return;
+    const base = ms.listPrice > 0 ? ms.listPrice : ms.price + (ms.discount?.amount ?? 0);
+    const was = `${ms.planName}, ends ${ms.end}, price ₹${ms.price}${ms.discount ? ` after ${ms.discount.label}` : ''}`;
+    const v = patch.discount && patch.discount.value > 0 ? patch.discount : null;
+    const amount = v ? Math.min(base, Math.round(v.mode === 'percent' ? (base * Math.min(100, v.value)) / 100 : v.value)) : 0;
+    ms.planName = patch.name.trim() || ms.planName;
+    if (patch.end) ms.end = patch.end;
+    ms.listPrice = base;
+    ms.price = base - amount;
+    if (v && amount > 0) ms.discount = { label: v.mode === 'percent' ? `${v.value}% discount` : 'Special discount', percent: v.mode === 'percent' ? v.value : undefined, amount, by: byName() };
+    else delete ms.discount;
+    const c = patch.comment.trim();
+    if (c) ms.note = c;
+    else delete ms.note;
+    d.members.find((m) => m.id === ms.memberId)?.notes.unshift({ id: uid(), at: nowISO(), by: byName(), text: `Plan edited by ${byName()}. It was: ${was}.` });
+  });
+}
+
 /** Owner only: clears the unpaid balance on the given plans (the price comes down to what was paid) and notes it on each member. */
 export function clearDues(membershipIds: string[]): { cleared: number; amount: number } {
   return commit((d) => {

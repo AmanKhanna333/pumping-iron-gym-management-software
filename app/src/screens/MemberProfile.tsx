@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { can, viewOf, renewalStage, reminderSent, balanceOf, paidFor, type MemberView } from '../data/derive';
-import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere, removePlan } from '../data/actions';
+import { addNote, deleteNote, pauseMembership, usePtSession, checkIn, undoCheckIn, markReminder, deleteMemberHere, removePlan, editPlan } from '../data/actions';
 import { deleteMemberCloud } from '../data/cloud';
 import { Page, Section, Avatar, StatusPill, Empty, Sheet, Field, toast, WaButton, inputValue } from '../ui/kit';
 import { Icon } from '../ui/Icon';
+import type { Membership } from '../data/types';
 import { go, href } from '../router';
 import { addDays, daysBetween, fmtDate, fmtDay, fmtTime, isoDateOf, relDays, today, fmtWeekday } from '../lib/dates';
 import { fmtPhone, plural, rupees } from '../lib/format';
@@ -304,10 +305,11 @@ function PlansTab({ v, money }: { v: MemberView; money: boolean }) {
                     <span class="item__sub" style={{ display: 'block', whiteSpace: 'normal' }}>
                       {money && (ms.discount ? `${rupees(ms.price)} after ${ms.discount.label}${ms.discount.reason ? ` (${ms.discount.reason})` : ''}` : rupees(ms.price))}
                       {ms.pauses.map((p) => ` Paused ${fmtDay(p.from)} to ${fmtDay(p.to)}: ${p.reason}.`)}
+                      {ms.note && <span style={{ display: 'block' }}>{ms.note}</span>}
                     </span>
                   </span>
                   {money && <span class={`num ${owed > 0 ? 'due' : 'muted'}`}>{owed > 0 ? `${rupees(owed)} due` : 'Paid'}</span>}
-                  {me.value?.role === 'owner' && <RemovePlan id={ms.id} label={`${ms.planName}: ${fmtDate(ms.start)} to ${fmtDate(ms.end)}`} paid={paid} />}
+                  {me.value?.role === 'owner' && <PlanMenu ms={ms} paid={paid} />}
                 </div>
               );
             })}
@@ -346,13 +348,156 @@ function PlansTab({ v, money }: { v: MemberView; money: boolean }) {
 }
 
 /** Owner only: remove a plan that was started by mistake, with the payments taken on it. */
-function RemovePlan({ id, label, paid }: { id: string; label: string; paid: number }) {
-  const [open, setOpen] = useState(false);
+function PlanMenu({ ms, paid }: { ms: Membership; paid: number }) {
+  const [which, setWhich] = useState<'' | 'menu' | 'edit' | 'freeze' | 'delete'>('');
+  const label = `${ms.planName}: ${fmtDate(ms.start)} to ${fmtDate(ms.end)}`;
+  const close = () => setWhich('');
   return (
     <>
-      <button class="icon-btn" type="button" aria-label={`Remove plan ${label}`} onClick={() => setOpen(true)}>
-        <Icon name="trash" size={18} />
+      <button class="icon-btn" type="button" aria-label={`Options for ${label}`} aria-haspopup="menu" onClick={() => setWhich('menu')}>
+        <Icon name="more" size={20} />
       </button>
+      <Sheet open={which === 'menu'} title={ms.planName} onClose={close}>
+        <div class="stack">
+          <button class="btn btn--block" type="button" onClick={() => setWhich('edit')}>
+            <Icon name="edit" size={18} /> Edit plan
+          </button>
+          <button class="btn btn--block" type="button" onClick={() => setWhich('freeze')}>
+            <Icon name="snow" size={18} /> Freeze
+          </button>
+          <button class="btn btn--block" type="button" onClick={() => setWhich('delete')}>
+            <Icon name="trash" size={18} /> Delete plan
+          </button>
+        </div>
+      </Sheet>
+      <EditPlan ms={ms} paid={paid} open={which === 'edit'} onClose={close} />
+      <FreezePlan ms={ms} open={which === 'freeze'} onClose={close} />
+      <RemovePlan id={ms.id} label={label} paid={paid} open={which === 'delete'} onClose={close} />
+    </>
+  );
+}
+
+/** Owner only: freeze one plan for a stretch of days; its end date moves later by the days frozen. */
+function FreezePlan({ ms, open, onClose }: { ms: Membership; open: boolean; onClose: () => void }) {
+  const [from, setFrom] = useState(today());
+  const [to, setTo] = useState(addDays(today(), 13));
+  const [reason, setReason] = useState('');
+  const days = daysBetween(from, to) + 1;
+  const valid = days >= 1 && days <= 90 && reason.trim().length > 1;
+  return (
+    <Sheet open={open} title="Freeze this plan" onClose={onClose}>
+      <p class="small muted">The end date moves later by the days frozen, so the member doesn't lose any days.</p>
+      <div class="grid-2">
+        <Field label="From">{(id) => <input id={id} class="input" type="date" value={from} onInput={(e) => setFrom(inputValue(e))} />}</Field>
+        <Field label="To">{(id) => <input id={id} class="input" type="date" value={to} min={from} onInput={(e) => setTo(inputValue(e))} />}</Field>
+      </div>
+      <Field label="Reason" hint="For example: illness, travel, exams.">
+        {(id, desc) => <input id={id} aria-describedby={desc} class="input" value={reason} onInput={(e) => setReason(inputValue(e))} />}
+      </Field>
+      <p>
+        {days >= 1 ? (
+          <>
+            Freezing <strong>{plural(days, 'day')}</strong>. New end date: <strong>{fmtDate(addDays(ms.end, days))}</strong>
+          </>
+        ) : (
+          <span class="due">The end of the freeze must be after the start.</span>
+        )}
+      </p>
+      <button
+        class="btn btn--primary btn--block"
+        type="button"
+        disabled={!valid}
+        onClick={() => {
+          pauseMembership(ms.id, from, to, reason);
+          toast(`Frozen for ${plural(days, 'day')}`);
+          onClose();
+        }}
+      >
+        Freeze plan
+      </button>
+    </Sheet>
+  );
+}
+
+function EditPlan({ ms, paid, open, onClose }: { ms: Membership; paid: number; open: boolean; onClose: () => void }) {
+  const setOpen = (o: boolean) => {
+    if (!o) onClose();
+  };
+  const [name, setName] = useState('');
+  const [end, setEnd] = useState('');
+  const [mode, setMode] = useState<'percent' | 'amount'>('amount');
+  const [value, setValue] = useState('');
+  const [comment, setComment] = useState('');
+  // Fill the form with the plan's current details each time the pop-up opens.
+  useEffect(() => {
+    if (!open) return;
+    setName(ms.planName);
+    setEnd(ms.end);
+    setMode(ms.discount?.percent ? 'percent' : 'amount');
+    setValue(ms.discount ? String(ms.discount.percent ?? ms.discount.amount) : '');
+    setComment(ms.note ?? '');
+  }, [open]);
+  const base = ms.listPrice > 0 ? ms.listPrice : ms.price + (ms.discount?.amount ?? 0);
+  const n = Number(value) || 0;
+  const off = Math.min(base, Math.round(mode === 'percent' ? (base * Math.min(100, n)) / 100 : n));
+  const price = base - off;
+  const balance = Math.max(0, price - paid);
+  return (
+    <>
+      <Sheet open={open} title={`Edit ${ms.planName}`} onClose={() => setOpen(false)}>
+        <div class="stack">
+          <p class="small muted">Paid amount changes only through "Take payment" or deleting a payment.</p>
+          <Field label="Name">{(id) => <input id={id} class="input" value={name} onInput={(e) => setName(inputValue(e))} />}</Field>
+          <Field label="Expiry date" hint={`The plan starts on ${fmtDate(ms.start)}.`}>
+            {(id) => <input id={id} class="input" type="date" value={end} min={ms.start} onInput={(e) => setEnd(inputValue(e))} />}
+          </Field>
+          <div class="chips" role="group" aria-label="Discount type">
+            <button type="button" class="chip" aria-pressed={mode === 'percent'} onClick={() => setMode('percent')}>
+              %
+            </button>
+            <button type="button" class="chip" aria-pressed={mode === 'amount'} onClick={() => setMode('amount')}>
+              Amount
+            </button>
+          </div>
+          <Field label={mode === 'percent' ? 'Discount (%)' : 'Discount (₹)'}>
+            {(id) => <input id={id} class="input" inputMode="numeric" value={value} onInput={(e) => setValue(inputValue(e).replace(/[^\d]/g, ''))} />}
+          </Field>
+          <Field label="Comment">{(id) => <input id={id} class="input" value={comment} onInput={(e) => setComment(inputValue(e))} />}</Field>
+          <dl class="small">
+            <div class="row"><dt>Price</dt><dd class="num">{rupees(base)}</dd></div>
+            <div class="row"><dt>Total after discount</dt><dd class="num">{rupees(price)}</dd></div>
+            <div class="row"><dt>Paid</dt><dd class="num">{rupees(paid)}</dd></div>
+            <div class="row"><dt><strong>Balance due</strong></dt><dd class={`num${balance > 0 ? ' due' : ''}`}><strong>{rupees(balance)}</strong></dd></div>
+          </dl>
+          <div class="row">
+            <button
+              class="btn btn--primary"
+              type="button"
+              disabled={!end}
+              onClick={() => {
+                editPlan(ms.id, { name, end, discount: n > 0 ? { mode, value: n } : null, comment });
+                setOpen(false);
+                toast('Plan updated');
+              }}
+            >
+              Save
+            </button>
+            <button class="btn btn--ghost" type="button" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+function RemovePlan({ id, label, paid, open, onClose }: { id: string; label: string; paid: number; open: boolean; onClose: () => void }) {
+  const setOpen = (o: boolean) => {
+    if (!o) onClose();
+  };
+  return (
+    <>
       <Sheet open={open} title="Remove this plan?" onClose={() => setOpen(false)}>
         <div class="stack">
           <p>
