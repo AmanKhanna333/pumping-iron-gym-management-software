@@ -20,7 +20,7 @@ export function Page(props: {
   children: ComponentChildren;
 }) {
   useEffect(() => {
-    document.title = `${props.title} · Pumping Iron Desk`;
+    document.title = `${props.title} · GymDesk`;
   }, [props.title]);
   return (
     <>

@@ -86,8 +86,8 @@ export function Shell({ children }: { children: ComponentChildren }) {
       </a>
       <nav class="rail" aria-label="Main">
         <div class="rail__brand">
-          PUMPING IRON
-          <small>Desk</small>
+          GYMDESK
+          <small>Pumping Iron Gym</small>
         </div>
         {items.map((n) => {
           const c = n.count?.() ?? 0;

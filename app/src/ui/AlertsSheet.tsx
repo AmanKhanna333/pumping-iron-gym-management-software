@@ -1,6 +1,6 @@
 /**
  * "Renewal alerts on this phone": the evening notice (about 9:09 pm) with how many plans end tomorrow.
- * Each phone switches itself on; iPhones need PI Desk added to the Home Screen first.
+ * Each phone switches itself on; iPhones need GymDesk added to the Home Screen first.
  */
 import { useEffect, useState } from 'preact/hooks';
 import { alertsOn, alertsSupported, sendTestAlert, turnAlertsOff, turnAlertsOn } from '../data/cloud';
@@ -35,11 +35,11 @@ export function AlertsSheet({ open, onClose }: { open: boolean; onClose: () => v
   const needsHome = isIphone && !installed;
   return (
     <Sheet open={open} title="Renewal alerts on this phone" onClose={onClose}>
-      <p>Every evening at about 9:09 pm this phone shows how many plans end tomorrow, even when PI Desk is closed. It shows only the number. Nothing is sent to members.</p>
+      <p>Every evening at about 9:09 pm this phone shows how many plans end tomorrow, even when GymDesk is closed. It shows only the number. Nothing is sent to members.</p>
       {needsHome ? (
-        <p class="due">On an iPhone, first add PI Desk to the Home Screen (Share, then Add to Home Screen), open it from that icon, and come back here.</p>
+        <p class="due">On an iPhone, first add GymDesk to the Home Screen (Share, then Add to Home Screen), open it from that icon, and come back here.</p>
       ) : !alertsSupported() ? (
-        <p class="due">This browser cannot show alerts. Open PI Desk in Chrome or Safari, or from the Home Screen icon.</p>
+        <p class="due">This browser cannot show alerts. Open GymDesk in Chrome or Safari, or from the Home Screen icon.</p>
       ) : (
         <div class="stack">
           <p>

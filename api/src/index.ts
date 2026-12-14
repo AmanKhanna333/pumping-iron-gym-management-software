@@ -1,5 +1,5 @@
 /**
- * Pumping Iron Desk API: one Lambda behind API Gateway (HTTP API, Cognito JWT authorizer).
+ * GymDesk API: one Lambda behind API Gateway (HTTP API, Cognito JWT authorizer).
  *
  *   GET  /health          table reachable (used by the console test; no login needed)
  *   GET  /bootstrap       everything the signed-in person may see, plus who they are
@@ -780,7 +780,7 @@ async function sendPush(payload: Rec, only?: string): Promise<number> {
 async function pushTest(who: Caller, body: Rec) {
   await loadMe(who);
   const sub = checkSub(body);
-  const sent = await sendPush({ title: 'Pumping Iron Desk', body: 'Alerts are on for this phone.', url: '#/renewals' }, sub.endpoint);
+  const sent = await sendPush({ title: 'GymDesk', body: 'Alerts are on for this phone.', url: '#/renewals' }, sub.endpoint);
   if (!sent) throw new HttpError(404, 'This phone is not switched on for alerts yet. Turn it off and on again.');
   return { ok: true };
 }

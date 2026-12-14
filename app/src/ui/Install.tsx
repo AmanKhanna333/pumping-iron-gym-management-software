@@ -42,7 +42,7 @@ export function InstallSteps() {
         In Chrome or Edge, click the <strong>install</strong> icon at the right end of the address bar.
       </li>
       <li>
-        Or open the <strong>⋮</strong> menu and choose <strong>Install Pumping Iron Desk</strong>.
+        Or open the <strong>⋮</strong> menu and choose <strong>Install GymDesk</strong>.
       </li>
     </ol>
   );
@@ -82,9 +82,9 @@ export function InstallItem({ compact, onDone }: { compact?: boolean; onDone?: (
       )}
       {steps &&
         createPortal(
-          <Sheet open title="Install Pumping Iron Desk" onClose={() => setSteps(false)}>
+          <Sheet open title="Install GymDesk" onClose={() => setSteps(false)}>
             <InstallSteps />
-            <p class="small muted">After that, open Pumping Iron Desk from your home screen. You stay signed in.</p>
+            <p class="small muted">After that, open GymDesk from your home screen. You stay signed in.</p>
           </Sheet>,
           document.body,
         )}

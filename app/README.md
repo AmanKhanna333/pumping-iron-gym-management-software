@@ -1,4 +1,4 @@
-# Pumping Iron Desk
+# GymDesk
 
 The web app for the owner and staff of Pumping Iron Gym. It works on a phone, a desk tablet and a laptop. It will live at `/app/` on the gym website, on the same CloudFront.
 

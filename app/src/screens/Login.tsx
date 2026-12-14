@@ -16,7 +16,7 @@ const ROLE_TEXT: Record<Role, string> = {
 function Brand() {
   return (
     <p class="num" style={{ fontSize: '1.5rem', fontWeight: 700, letterSpacing: '0.04em' }}>
-      PUMPING IRON <span style={{ color: 'var(--yellow)' }}>DESK</span>
+      GYM<span style={{ color: 'var(--yellow)' }}>DESK</span>
     </p>
   );
 }

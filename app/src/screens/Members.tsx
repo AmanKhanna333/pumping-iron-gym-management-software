@@ -8,7 +8,7 @@ import { deleteMemberCloud } from '../data/cloud';
 import { Icon } from '../ui/Icon';
 import { href, path, match, go, memberSearch } from '../router';
 import { fmtDay } from '../lib/dates';
-import { cleanPhone, plural, rupees } from '../lib/format';
+import { cleanPhone, fmtPhone, plural, rupees } from '../lib/format';
 
 type Filter = 'all' | 'active' | 'expiring' | 'expired' | 'paused' | 'owing' | 'nophone' | 'morning' | 'evening';
 
@@ -332,6 +332,11 @@ export function MemberRow({
         <span class="item__title" style={{ display: 'block' }}>
           {v.member.name}
         </span>
+        {v.member.phone && (
+          <span class="item__sub" style={{ display: 'block' }}>
+            {fmtPhone(v.member.phone)}
+          </span>
+        )}
         <span class="item__sub" style={{ display: 'block' }}>
           No. {v.member.no}, {plan}
         </span>

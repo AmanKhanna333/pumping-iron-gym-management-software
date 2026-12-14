@@ -1,5 +1,5 @@
 /*
- * Pumping Iron Desk: lets the app open without internet.
+ * GymDesk: lets the app open without internet.
  * Pages: fresh from the internet when there is one, the last copy when there isn't.
  * Files in assets/ have their version in the name, so a saved copy is always right.
  * The gym's data never goes through here: it comes from the API and is kept by the app itself.
@@ -65,7 +65,7 @@ self.addEventListener('push', (event) => {
     data = {};
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Pumping Iron Desk', {
+    self.registration.showNotification(data.title || 'GymDesk', {
       body: data.body || '',
       icon: `${BASE}icon-192.png`,
       badge: `${BASE}icon-192.png`,
