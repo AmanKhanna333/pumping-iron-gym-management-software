@@ -69,15 +69,17 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       icon: `${BASE}icon-192.png`,
       badge: `${BASE}icon-192.png`,
-      tag: 'renewals',
-      data: { url: data.url || '#/renewals' },
+      tag: data.kind === 'update' ? 'update' : 'renewals',
+      data: { url: data.url || '#/renewals', kind: data.kind || '' },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = BASE + (event.notification.data?.url || '#/renewals');
+  const isUpdate = event.notification.data?.kind === 'update';
+  // An update notice opens the app on a fresh page (the new version); anything else opens the screen it names.
+  const target = isUpdate ? `${BASE}?u=${Date.now()}` : BASE + (event.notification.data?.url || '#/renewals');
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

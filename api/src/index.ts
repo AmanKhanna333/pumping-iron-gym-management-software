@@ -116,6 +116,8 @@ export async function handler(event: Event) {
         return reply(200, await pushSubscribe(who, body));
       case 'POST /push/unsubscribe':
         return reply(200, await pushUnsubscribe(body));
+      case 'POST /push/announce':
+        return reply(200, await pushAnnounce(who));
       case 'POST /push/test':
         return reply(200, await pushTest(who, body));
     }
@@ -775,6 +777,13 @@ async function sendPush(payload: Rec, only?: string): Promise<number> {
       }),
   );
   return sent;
+}
+
+/** Owner only: "a new version is ready" to every phone with alerts on. Tapping it opens the app on a fresh page. */
+async function pushAnnounce(who: Caller) {
+  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can send an update notice.');
+  const sent = await sendPush({ title: 'GymDesk update ready', body: 'A new version is ready. Tap to open it and update.', kind: 'update', url: '' });
+  return { sent };
 }
 
 async function pushTest(who: Caller, body: Rec) {

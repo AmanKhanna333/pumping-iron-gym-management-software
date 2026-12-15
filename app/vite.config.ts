@@ -14,9 +14,18 @@ const installable: Plugin = {
     { tag: 'link', attrs: { rel: 'icon', href: '/app/icon-192.png', type: 'image/png' }, injectTo: 'head' },
     { tag: 'meta', attrs: { name: 'mobile-web-app-capable', content: 'yes' }, injectTo: 'head' },
     { tag: 'meta', attrs: { name: 'apple-mobile-web-app-capable', content: 'yes' }, injectTo: 'head' },
-    { tag: 'meta', attrs: { name: 'apple-mobile-web-app-title', content: 'PI Desk' }, injectTo: 'head' },
+    { tag: 'meta', attrs: { name: 'apple-mobile-web-app-title', content: 'GymDesk' }, injectTo: 'head' },
     { tag: 'meta', attrs: { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' }, injectTo: 'head' },
   ],
+};
+
+/** A new number for every build, saved as version.json so an open app can tell when it is out of date. */
+const BUILD = String(Date.now());
+const versionFile: Plugin = {
+  name: 'version-file',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) });
+  },
 };
 
 export default defineConfig(({ mode, command }) => {
@@ -25,9 +34,9 @@ export default defineConfig(({ mode, command }) => {
     base: mode === 'demo' ? './' : '/app/',
     // The real app ships its manifest, icons and offline helper (public/); the one-file demo doesn't.
     publicDir: mode === 'demo' ? false : 'public',
-    plugins: [preact(), ...(mode === 'demo' ? [viteSingleFile()] : [installable])],
+    plugins: [preact(), ...(mode === 'demo' ? [viteSingleFile()] : [installable, versionFile])],
     // `global` is for the Cognito sign-in library, which was written for Node first.
-    define: { __DEMO__: JSON.stringify(demo), global: 'globalThis' },
+    define: { __DEMO__: JSON.stringify(demo), __BUILD__: JSON.stringify(BUILD), global: 'globalThis' },
     build: {
       outDir: mode === 'demo' ? 'demo' : process.env.APP_OUT_DIR || '../dist/app',
       emptyOutDir: true,

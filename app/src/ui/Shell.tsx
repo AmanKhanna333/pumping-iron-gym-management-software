@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { db, me, signOut, DEMO } from '../data/store';
 import { leave, syncState, waiting } from '../data/cloud';
+import { updateReady, reloadNow } from '../lib/updates';
 import { can, index, DUE_SOON_DAYS } from '../data/derive';
 import { path, href } from '../router';
 import { Icon } from './Icon';
@@ -125,6 +126,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
 
       <div class="content">
         {!DEMO && <SyncBar />}
+        {!DEMO && <UpdateBar />}
         {children}
       </div>
 
@@ -248,6 +250,21 @@ function SyncBar() {
         {s === 'offline' ? 'No internet. ' : 'Not saved yet. '}
         {changesText(n)} on this phone will be sent automatically.
       </span>
+    </div>
+  );
+}
+
+/** Shown when a newer version of the app is ready. Updating waits until every change has been saved. */
+function UpdateBar() {
+  if (!updateReady.value) return null;
+  const n = waiting.value;
+  return (
+    <div class="syncbar" role="status">
+      <Icon name="refresh" size={18} />
+      <span>{n ? 'A new version is ready. It can be installed once your changes are saved.' : 'A new version of GymDesk is ready.'}</span>
+      <button class="btn btn--sm btn--primary" type="button" disabled={n > 0} onClick={reloadNow}>
+        Update
+      </button>
     </div>
   );
 }

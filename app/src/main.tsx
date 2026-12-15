@@ -22,3 +22,4 @@ if (!DEMO && 'serviceWorker' in navigator && window.isSecureContext && location.
   addEventListener('load', () => void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => undefined));
 }
 render(<App />, document.getElementById('app')!);
+if (!DEMO) void import('./lib/updates').then((u) => u.startUpdates());

@@ -561,6 +561,12 @@ export async function turnAlertsOff(): Promise<void> {
   await sub.unsubscribe();
 }
 
+/** Owner only: tells every phone with alerts on that a new version is ready. Returns how many phones were reached. */
+export async function announceUpdate(): Promise<number> {
+  const r = await api<{ sent: number }>('POST', '/push/announce', {});
+  return r.sent;
+}
+
 export async function sendTestAlert(): Promise<void> {
   const sub = await currentSub();
   if (!sub) throw new ApiError(0, 'Alerts are not on for this phone.');
