@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { db, resetSample, signOut, DEMO } from '../data/store';
-import { saveStaffLogin, changeHistory, uploadPhoto, announceUpdate, type AuditEntry } from '../data/cloud';
+import { saveStaffLogin, changeHistory, uploadPhoto, type AuditEntry } from '../data/cloud';
 import { PASSWORD_RULES, passwordProblem } from '../lib/auth';
 import { fmtDate, fmtTime } from '../lib/dates';
 import { saveSettings, savePlan, saveDiscount, saveStaff, importMembers, setMemberPhotos, updateImportedMembers, addRenewals, applyPaymentHistory, type HistoryRow, canUpdateImported, removeDeletedPaymentsByIds, linkOldKeys, setMemberPhone, type ImportRow } from '../data/actions';
@@ -45,7 +45,6 @@ export function Settings() {
       {tab === 'data' && (
         <>
           <DataSettings />
-          <UpdateNotice />
           <DeletedPayments />
         </>
       )}
@@ -484,48 +483,6 @@ function downloadCsv(name: string, header: string[], rows: unknown[][]) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-/** Owner only: after uploading a new version, tells every phone with alerts on that it is ready. */
-function UpdateNotice() {
-  const [busy, setBusy] = useState(false);
-  const [ask, setAsk] = useState(false);
-  if (DEMO) return null;
-  return (
-    <Section title="Tell phones about an update">
-      <p class="muted">After you upload a new version of GymDesk, press this. Every phone with alerts on gets "A new version is ready". Tapping it opens the app on the new version.</p>
-      <button class="btn" type="button" disabled={busy} onClick={() => setAsk(true)}>
-        Send update notice to all phones
-      </button>
-      <Sheet open={ask} title="Send the update notice?" onClose={() => setAsk(false)}>
-        <p>Every phone that has switched on alerts will get a notification now. Only do this after the new version is uploaded and the CloudFront invalidation says Completed.</p>
-        <div class="row">
-          <button type="button" class="btn" onClick={() => setAsk(false)}>
-            Not yet
-          </button>
-          <button
-            type="button"
-            class="btn btn--primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                const n = await announceUpdate();
-                toast(n ? `Sent to ${plural(n, 'phone')}` : 'No phone has alerts switched on yet');
-                setAsk(false);
-              } catch (e) {
-                toast(e instanceof Error ? e.message : 'The notice could not be sent.');
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Send now
-          </button>
-        </div>
-      </Sheet>
-    </Section>
-  );
 }
 
 /** Downloads every member and every payment as spreadsheets: a backup, and a way to check PI Desk against another list. */

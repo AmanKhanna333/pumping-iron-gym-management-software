@@ -83,7 +83,10 @@ const reply = (statusCode: number, body: unknown) => ({
 
 export async function handler(event: Event) {
   // The evening timer: not a web request, so there is no login to check.
-  if ((event as { job?: string }).job === 'renewal-alert') return runRenewalAlert();
+  const job = (event as { job?: string }).job;
+  if (job === 'renewal-alert') return runRenewalAlert();
+  // Run by hand from the AWS console (Lambda, Test): tells every phone that a new version is ready.
+  if (job === 'announce-update') return announceUpdate();
   try {
     const method = event.requestContext?.http?.method ?? 'GET';
     const path = '/' + (event.rawPath ?? '/').split('/').filter(Boolean).filter((p) => p !== 'api').join('/');
@@ -116,8 +119,6 @@ export async function handler(event: Event) {
         return reply(200, await pushSubscribe(who, body));
       case 'POST /push/unsubscribe':
         return reply(200, await pushUnsubscribe(body));
-      case 'POST /push/announce':
-        return reply(200, await pushAnnounce(who));
       case 'POST /push/test':
         return reply(200, await pushTest(who, body));
     }
@@ -779,10 +780,10 @@ async function sendPush(payload: Rec, only?: string): Promise<number> {
   return sent;
 }
 
-/** Owner only: "a new version is ready" to every phone with alerts on. Tapping it opens the app on a fresh page. */
-async function pushAnnounce(who: Caller) {
-  if (who.role !== 'owner') throw new HttpError(403, 'Only the owner can send an update notice.');
+/** "A new version is ready" to every phone with alerts on. Tapping it opens the app on a fresh page. */
+async function announceUpdate() {
   const sent = await sendPush({ title: 'GymDesk update ready', body: 'A new version is ready. Tap to open it and update.', kind: 'update', url: '' });
+  console.log(`update notice sent to ${sent} phones`);
   return { sent };
 }
 
