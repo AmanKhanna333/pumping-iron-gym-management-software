@@ -118,7 +118,7 @@ export async function handler(event: Event) {
       case 'POST /push/subscribe':
         return reply(200, await pushSubscribe(who, body));
       case 'POST /push/unsubscribe':
-        return reply(200, await pushUnsubscribe(body));
+        return reply(200, await pushUnsubscribe(who, body));
       case 'POST /push/test':
         return reply(200, await pushTest(who, body));
     }
@@ -228,9 +228,10 @@ async function health() {
         : name === 'ResourceNotFoundException'
           ? `No table called ${TABLE} in this region: check the TABLE setting and the region.`
           : 'The function could not reach the table.';
-    return { ok: false, problem: name, hint, ...setup };
+    console.error('health check failed', name, hint);
+    return { ok: false };
   }
-  return { ok: !!BUCKET && !!POOL, ...setup };
+  return { ok: !!BUCKET && !!POOL };
 }
 
 /* ---------- Bootstrap: who am I, and everything I may see ---------- */
@@ -747,8 +748,10 @@ async function pushSubscribe(who: Caller, body: Rec) {
   return { ok: true };
 }
 
-async function pushUnsubscribe(body: Rec) {
+async function pushUnsubscribe(who: Caller, body: Rec) {
   const sub = checkSub(body);
+  const mine = (await getItem('pushsub', subKey(sub.endpoint))) as { staffId?: string } | undefined;
+  if (mine?.staffId && mine.staffId !== who.sub && who.role !== 'owner') throw new HttpError(403, 'This phone belongs to someone else.');
   await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: 'pushsub', sk: subKey(sub.endpoint) } }));
   return { ok: true };
 }
