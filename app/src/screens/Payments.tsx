@@ -65,7 +65,7 @@ export function usePlanForm(lastEnd?: string, currentPlanId?: string, currentDis
   const [more, setMore] = useState(false);
   const [skip, setSkip] = useState(false);
   const errors = {
-    special: disc === 'special' && (!(Number(special) > 0) || !reason.trim()) ? 'Enter the discount in rupees and the reason.' : '',
+    special: disc === 'special' && !(Number(special) > 0) ? 'Enter the discount in rupees.' : '',
     amount: pay > priced.price ? `That's more than the plan price (${rupees(priced.price)}).` : '',
     dueBy: due > 0 && dueBy && dueBy < today() ? 'Choose today or a later date.' : '',
   };
@@ -190,7 +190,7 @@ export function PlanFields({ P, allowSkip }: { P: PlanForm; allowSkip?: boolean 
             <Field label="Discount (₹)" error={tried ? errors.special : ''}>
               {(fid) => <input id={fid} class="input" inputMode="numeric" value={P.special} onInput={(e) => P.setSpecial(inputValue(e).replace(/\D/g, ''))} />}
             </Field>
-            <Field label="Reason" hint="For example: friend. The owner sees who gave it and why.">
+            <Field label="Reason (optional)" hint="For example: friend. If you add one, the owner sees who gave the discount and why.">
               {(fid, desc) => <input id={fid} aria-describedby={desc} class="input" value={P.reason} onInput={(e) => P.setReason(inputValue(e))} />}
             </Field>
           </div>
