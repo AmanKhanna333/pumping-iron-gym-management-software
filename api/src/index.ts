@@ -217,7 +217,6 @@ async function writeAudit(who: Caller, by: string, action: string, c: string, ke
 /* ---------- Health ---------- */
 
 async function health() {
-  const setup = { table: TABLE, photos: BUCKET || 'missing PHOTOS_BUCKET', logins: POOL || 'missing USER_POOL_ID' };
   try {
     await currentNumber('member');
   } catch (e) {
