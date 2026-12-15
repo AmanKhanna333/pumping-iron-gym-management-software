@@ -900,6 +900,10 @@ a.tile:hover {
   gap: 16px;
   animation: sheet-up 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* Never squash what is inside a sheet: the sheet scrolls instead (a long menu was getting cut off). */
+.sheet__panel > * {
+  flex-shrink: 0;
+}
 @media (min-width: 720px) {
   .sheet {
     align-items: center;
