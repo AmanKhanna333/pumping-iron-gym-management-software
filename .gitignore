@@ -10,3 +10,5 @@ app/demo/
 api/node_modules/
 api/dist/
 api/*.zip
+research_notes/
+reports/
