@@ -56,6 +56,17 @@ export const lastMonths = (n: number, from = today()): string[] => {
   return out;
 };
 
+/** Plan end for a member row: "ends today", "ends tomorrow", "ended yesterday", else "ends 29 Dec" (with the year if it is not this year). */
+export const endWords = (end: ISODate | undefined): string => {
+  if (!end) return '';
+  const n = daysBetween(today(), end);
+  if (n === 0) return 'ends today';
+  if (n === 1) return 'ends tomorrow';
+  if (n === -1) return 'ended yesterday';
+  const sameYear = end.slice(0, 4) === today().slice(0, 4);
+  return `${n < 0 ? 'ended' : 'ends'} ${sameYear ? fmtDay(end) : fmtDate(end)}`;
+};
+
 /** "in 3 days", "today", "2 days ago". */
 export const relDays = (n: number): string => {
   if (n === 0) return 'today';

@@ -7,7 +7,38 @@ import { AuthenticationDetails, CognitoUser, CognitoUserPool, type CognitoUserSe
 import { AWS_CONFIG } from '../config';
 import { cleanPhone } from './format';
 
+/**
+ * "Keep me signed in": on (the default) the session lives in the phone's permanent storage, so staff stay signed in
+ * for up to 30 days. Off, it lives only until the browser or app is closed (for a shared computer).
+ */
+const KEEP = 'gymdesk-keep';
+const keeping = () => {
+  try {
+    return localStorage.getItem(KEEP) !== '0';
+  } catch {
+    return true;
+  }
+};
+const where = (): Storage => (keeping() ? localStorage : sessionStorage);
+const sessionStore = {
+  getItem: (k: string) => where().getItem(k),
+  setItem: (k: string, v: string) => where().setItem(k, v),
+  removeItem: (k: string) => where().removeItem(k),
+  clear: () => where().clear(),
+};
+function chooseStorage(keep: boolean) {
+  try {
+    // Wipe any sign-in left in the other place so only one session exists.
+    const other = keep ? sessionStorage : localStorage;
+    for (const k of Object.keys(other)) if (k.startsWith('CognitoIdentityServiceProvider.')) other.removeItem(k);
+    localStorage.setItem(KEEP, keep ? '1' : '0');
+  } catch {
+    /* private mode: sign-in still works for this visit */
+  }
+}
+
 const pool = new CognitoUserPool({
+  Storage: sessionStore,
   UserPoolId: AWS_CONFIG.userPoolId,
   ClientId: AWS_CONFIG.userPoolClientId,
   ...(AWS_CONFIG.cognitoEndpoint ? { endpoint: AWS_CONFIG.cognitoEndpoint } : {}),
@@ -52,7 +83,8 @@ export type SignInResult = { kind: 'ok'; sub: string } | { kind: 'newPassword'; 
 
 const subOf = (s: CognitoUserSession) => String(s.getIdToken().payload.sub);
 
-export function signIn(phone: string, password: string): Promise<SignInResult> {
+export function signIn(phone: string, password: string, keep = true): Promise<SignInResult> {
+  chooseStorage(keep);
   return signInAs(`+91${cleanPhone(phone)}`, password);
 }
 
@@ -142,7 +174,7 @@ export function currentSub(): string | null {
   if (!user) return null;
   const key = `CognitoIdentityServiceProvider.${AWS_CONFIG.userPoolClientId}.${user.getUsername()}.idToken`;
   try {
-    const token = localStorage.getItem(key);
+    const token = where().getItem(key);
     if (!token) return null;
     const payload = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')));
     return payload.sub ? String(payload.sub) : null;

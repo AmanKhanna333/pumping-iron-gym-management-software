@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'preact/hooks';
 import { db, me, DEMO } from '../data/store';
 import { can, index, type MemberView } from '../data/derive';
-import { Page, Avatar, StatusPill, Empty, Sheet, Field, toast, inputValue } from '../ui/kit';
+import { Page, AvatarNo, StatusPill, Empty, Sheet, Field, toast, inputValue } from '../ui/kit';
 import { deleteMemberHere } from '../data/actions';
 import { DeleteSheet } from './MemberProfile';
 import { deleteMemberCloud } from '../data/cloud';
 import { Icon } from '../ui/Icon';
 import { href, path, match, go, memberSearch } from '../router';
-import { fmtDay } from '../lib/dates';
+import { endWords } from '../lib/dates';
 import { cleanPhone, fmtPhone, plural, rupees } from '../lib/format';
 
 type Filter = 'all' | 'active' | 'expiring' | 'expired' | 'paused' | 'owing' | 'nophone' | 'morning' | 'evening';
@@ -162,13 +162,13 @@ export function Members() {
                   }}
                   aria-label={`Select ${v.member.name}`}
                 />
-                <Avatar member={v.member} />
+                <AvatarNo member={v.member} no={v.member.no} />
                 <span class="item__main">
                   <span class="item__title" style={{ display: 'block' }}>
                     {v.member.name}
                   </span>
                   <span class="item__sub" style={{ display: 'block' }}>
-                    No. {v.member.no}, {v.member.phone}
+                    {v.member.phone}
                   </span>
                 </span>
                 <span class="item__end">
@@ -323,11 +323,11 @@ export function MemberRow({
 }) {
   const alert = v.status === 'expired' || (money && v.balance > 0);
   const plan = v.current
-    ? `${v.current.planName}, ${v.status === 'expired' ? 'ended' : 'ends'} ${fmtDay(v.lastEnd)}`
+    ? `${v.current.planName}, ${endWords(v.lastEnd)}`
     : 'No plan yet';
   const link = (
     <a class={`item${alert ? ' item--alert' : ''}`} href={href(`/m/${v.member.id}`)} style={actions ? { borderBottom: 0 } : undefined}>
-      <Avatar member={v.member} />
+      <AvatarNo member={v.member} no={v.member.no} />
       <span class="item__main">
         <span class="item__title" style={{ display: 'block' }}>
           {v.member.name}
@@ -338,7 +338,7 @@ export function MemberRow({
           </span>
         )}
         <span class="item__sub" style={{ display: 'block' }}>
-          No. {v.member.no}, {plan}
+          {plan}
         </span>
       </span>
       <span class="item__end">
@@ -358,13 +358,13 @@ export function MemberRow({
           </a>
         )}
         {actions.edit && (
-          <a class="btn btn--sm" href={href(`/m/${v.member.id}/edit`)} aria-label={`Edit ${v.member.name}`}>
-            <Icon name="edit" size={18} /> Edit
+          <a class="btn btn--sm btn--icon" href={href(`/m/${v.member.id}/edit`)} aria-label={`Edit ${v.member.name}`} title="Edit">
+            <Icon name="edit" size={18} />
           </a>
         )}
         {actions.del && (
-          <button class="btn btn--sm btn--ghost" type="button" aria-label={`Delete ${v.member.name}`} onClick={onDelete}>
-            <Icon name="trash" size={18} /> Delete
+          <button class="btn btn--sm btn--ghost btn--icon" type="button" aria-label={`Delete ${v.member.name}`} title="Delete" onClick={onDelete}>
+            <Icon name="trash" size={18} />
           </button>
         )}
       </div>

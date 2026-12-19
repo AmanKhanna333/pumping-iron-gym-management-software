@@ -817,7 +817,10 @@ async function endingOn(day: string): Promise<number> {
 
 async function runRenewalAlert() {
   const n = await endingOn(istDay(1));
-  if (!n) return { sent: 0, ending: 0 };
+  if (!n) {
+    console.log(`renewal alert: nobody's plan ends tomorrow (${istDay(1)}), nothing sent`);
+    return { sent: 0, ending: 0 };
+  }
   const sent = await sendPush({
     title: 'Renewals due tomorrow',
     body: n === 1 ? '1 plan ends tomorrow. Renew or remind them.' : `${n} plans end tomorrow. Renew or remind them.`,

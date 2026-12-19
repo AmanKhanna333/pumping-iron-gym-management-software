@@ -167,6 +167,18 @@ export function Avatar({ member, size }: { member: Pick<Member, 'name' | 'photo'
   );
 }
 
+/** The member's photo with their member number in small digits above it. */
+export function AvatarNo({ member, no }: { member: Pick<Member, 'name' | 'photo'>; no: number | string }) {
+  return (
+    <span class="avatar-no">
+      <span class="avatar-no__n num" aria-hidden="true">
+        {no}
+      </span>
+      <Avatar member={member} />
+    </span>
+  );
+}
+
 export function Empty(props: { children: ComponentChildren }) {
   return <div class="empty">{props.children}</div>;
 }

@@ -395,9 +395,9 @@ export async function retryLoad() {
 
 export type SignInStep = { kind: 'done' } | { kind: 'newPassword'; finish: (password: string) => Promise<void> };
 
-export async function signInCloud(phone: string, password: string): Promise<SignInStep> {
+export async function signInCloud(phone: string, password: string, keep = true): Promise<SignInStep> {
   signInNotice.value = '';
-  const r = await auth.signIn(phone, password);
+  const r = await auth.signIn(phone, password, keep);
   if (r.kind === 'ok') {
     await enter(r.sub);
     return { kind: 'done' };

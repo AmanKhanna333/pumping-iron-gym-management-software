@@ -67,6 +67,7 @@ function PhoneLogin() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
+  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [step, setStep] = useState<Extract<SignInStep, { kind: 'newPassword' }> | null>(null);
@@ -82,7 +83,7 @@ function PhoneLogin() {
     if (!password) return setError('Enter your password.');
     setBusy(true);
     try {
-      const r = await signInCloud(cleanPhone(phone), password);
+      const r = await signInCloud(cleanPhone(phone), password, keep);
       if (r.kind === 'newPassword') {
         setStep(r);
         setPassword('');
@@ -159,6 +160,10 @@ function PhoneLogin() {
             <label class="check">
               <input type="checkbox" checked={show} onChange={(e) => setShow((e.currentTarget as HTMLInputElement).checked)} />
               <span>Show password</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" checked={keep} onChange={(e) => setKeep((e.currentTarget as HTMLInputElement).checked)} />
+              <span>Keep me signed in (turn off on a shared phone or computer)</span>
             </label>
             {error && (
               <p class="field__error" role="alert">

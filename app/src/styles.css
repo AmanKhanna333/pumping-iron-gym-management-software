@@ -1865,3 +1865,8 @@ a.tile:hover {
 
 .chip-select { width: auto; min-height: 40px; padding: 6px 34px 6px 14px; border-radius: 999px; font-weight: 600; }
 .chip-select[aria-pressed='true'] { border-color: var(--yellow); color: var(--yellow); }
+
+/* Member number in small digits above the photo */
+.avatar-no { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.avatar-no__n { font-size: 0.6875rem; line-height: 1; color: var(--ink-3); letter-spacing: 0.02em; }
+.btn--icon { padding-left: 12px; padding-right: 12px; }
